@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>LexiLeap · 荷塘背词</title>
-  <meta name="description" content="LexiLeap · 荷塘背词 4.0：轻量化个性化英语学习网页，内置四六级/考研/托福完整词库、组内反复巩固、艾宾浩斯复习与小蛙跳荷叶挑战。" />
+  <meta name="description" content="LexiLeap · 荷塘背词 5.0：轻量化个性化英语背词网页，支持四六级/考研/托福完整词库、主动回忆翻卡、词根扩展、生词本、混合小测与小蛙跳荷叶挑战。" />
   <meta name="theme-color" content="#10b981" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="荷塘背词" />
-  <link rel="manifest" href="./manifest.json?v=4.0" />
+  <link rel="manifest" href="./manifest.json?v=5.0" />
   <link rel="icon" type="image/svg+xml" href="./icons/frog-icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/style.css?v=4.0" />
+  <link rel="stylesheet" href="./css/style.css?v=5.0" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -21,7 +21,7 @@
     <div class="orb orb-3"></div>
   </div>
 
-  <!-- Clean Minimal Header (Mobile removes left frog & wardrobe chip; Light/Dark 2-mode) -->
+  <!-- Minimal Top Header -->
   <header class="app-header" id="app-header">
     <div class="header-inner">
       <div class="header-left">
@@ -47,13 +47,12 @@
       </div>
 
       <div class="header-right">
-        <!-- 2-mode Appearance Switcher: Day / Night only -->
         <div class="theme-segment" id="theme-segment" role="group" aria-label="日夜模式切换">
           <button type="button" class="theme-opt" data-theme-mode="light" title="日用模式">☀️</button>
           <button type="button" class="theme-opt" data-theme-mode="dark" title="夜用模式">🌙</button>
         </div>
 
-        <button type="button" class="icon-btn" id="btn-open-settings" title="学习计划、备份与添加桌面" aria-label="设置">
+        <button type="button" class="icon-btn" id="btn-open-settings" title="学习计划、备份与桌面安装" aria-label="设置">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"></path>
@@ -71,21 +70,13 @@
       </div>
     </div>
 
-    <!-- ==================== VIEW 1: HOME (PC Bento / Mobile Single-Screen 4:1) ==================== -->
+    <!-- ==================== VIEW 1: HOME ==================== -->
     <section id="view-home" class="view active" aria-label="学习首页">
       <div class="bento-grid">
-        <!-- ROW 1 LEFT (PC 16/24, Mobile Top 4/5): Today's Mission Card -->
+        <!-- ROW 1 LEFT: Today's Mission Card (Cleaned Top Row + Larger Headline) -->
         <div class="glass-card mission-card bento-mission">
           <div class="mission-top-row">
-            <div class="mission-book-badges">
-              <span class="meta-book-chip">
-                <span class="book-dot"></span>
-                <span id="hero-book-title">大学英语四级</span>
-              </span>
-              <span class="meta-day-pill" id="hero-day-pill">第 1 天</span>
-              <span class="meta-mastery-pill" id="hero-mastery-pill">已学 0%</span>
-            </div>
-            <button type="button" class="btn-plan-edit" id="btn-quick-plan-settings">⚙️ 调整计划</button>
+            <span class="meta-day-pill" id="hero-day-pill">第 1 天</span>
           </div>
 
           <div class="mission-headline-block">
@@ -99,7 +90,6 @@
             </div>
           </div>
 
-          <!-- Horizontal Study Progress Bar -->
           <div class="study-progress-section">
             <div class="study-progress-head">
               <div class="study-progress-title-wrap">
@@ -114,21 +104,19 @@
             </div>
           </div>
 
-          <!-- Action Row -->
           <div class="mission-action-row">
             <button type="button" class="btn-primary btn-mission-cta" id="btn-start-learn">开始学习</button>
             <button type="button" class="btn-secondary btn-mission-side" id="btn-today-list-inline">📋 今日词表</button>
             <button type="button" class="btn-secondary btn-mission-side hidden" id="btn-open-poster-home">🎨 战绩卡</button>
           </div>
 
-          <!-- Crisp Single-Line Footer + ? Rules Popup Trigger -->
           <div class="mission-status-foot">
             <span id="hero-total-stats">已学 0 / 4,544 词</span>
             <button type="button" class="btn-rule-link" id="btn-rule-study">? 记忆规则</button>
           </div>
         </div>
 
-        <!-- ROW 1 RIGHT (PC 8/24 ONLY, Hidden on Mobile): Pond Spotlight -->
+        <!-- ROW 1 RIGHT (PC ONLY): Pond Spotlight -->
         <div class="pond-hero-card bento-pond">
           <div class="pond-card-waves" aria-hidden="true"></div>
           <div class="pond-spotlight-top">
@@ -146,64 +134,64 @@
           <div class="pond-challenge-footer">
             <div class="pond-challenge-meta">
               <h3>🐸 小蛙跳荷叶</h3>
-              <p id="quick-frog-sub">5秒/题 · 15词 · 今日剩余 3 次</p>
+              <p id="quick-frog-sub">5秒/题 · 15词 · 今日剩余 3/3 次</p>
             </div>
             <button type="button" class="btn-pond-go" id="card-frog-challenge">开始今日挑战</button>
           </div>
         </div>
 
-        <!-- ROW 2 LEFT (PC 7/24 ONLY, Hidden on Mobile): Mistake Notebook -->
-        <div class="glass-card utility-card bento-mistake" id="card-mistakes">
+        <!-- ROW 2 LEFT (PC ONLY): Vocab Book ("生词本") -->
+        <div class="glass-card utility-card bento-mistake" id="card-vocab">
           <div class="utility-head">
             <div class="utility-title-wrap">
-              <span class="utility-icon">📌</span>
+              <span class="utility-icon">⭐</span>
               <div>
-                <div class="utility-title">错题本</div>
-                <div class="utility-sub" id="quick-mistakes-sub">0 个待攻克</div>
+                <div class="utility-title">生词本</div>
+                <div class="utility-sub" id="quick-vocab-sub">0 个待巩固</div>
               </div>
             </div>
-            <button type="button" class="btn-ghost-sm" id="btn-home-mistake-drill">突击测 →</button>
+            <button type="button" class="btn-ghost-sm" id="btn-home-vocab-drill">生词快测 →</button>
           </div>
-          <div class="utility-preview-tags" id="home-mistake-preview">
-            <span class="preview-empty">暂无待攻克错题</span>
+          <div class="utility-preview-tags" id="home-vocab-preview">
+            <span class="preview-empty">暂无生词</span>
           </div>
         </div>
 
-        <!-- ROW 2 CENTER (PC 9/24 ONLY, Hidden on Mobile): Lexicon & Custom Words -->
+        <!-- ROW 2 CENTER (PC ONLY): Lexicon ("词库") -->
         <div class="glass-card utility-card bento-browse" id="card-browse">
           <div class="utility-head">
             <div class="utility-title-wrap">
               <span class="utility-icon">📚</span>
               <div>
-                <div class="utility-title">词库与生词</div>
-                <div class="utility-sub" id="quick-browse-sub">4,544 词 · 支持加词</div>
+                <div class="utility-title">词库</div>
+                <div class="utility-sub" id="quick-browse-sub">4,544 词</div>
               </div>
             </div>
-            <button type="button" class="btn-ghost-sm" id="btn-home-add-word">+ 加生词</button>
+            <button type="button" class="btn-ghost-sm" id="btn-home-spot-quiz">🎲 随机抽测</button>
           </div>
-          <div class="utility-preview-tags" id="home-browse-preview">
-            <span class="preview-pill" id="home-starred-count">⭐ 优先队列 0</span>
-            <span class="preview-pill" id="home-trashed-count">🗑️ 已斩词 0</span>
+          <div class="utility-preview-tags">
+            <span class="preview-pill" id="home-reviewing-count">复习中 0</span>
+            <span class="preview-pill" id="home-mastered-count">已掌握 0</span>
           </div>
         </div>
 
-        <!-- ROW 2 RIGHT (PC 8/24, Mobile Bottom 1/5): Compact Check-in Calendar -->
+        <!-- ROW 2 RIGHT (PC 8/24, Mobile Bottom 1/5): Streak Calendar -->
         <div class="glass-card calendar-card bento-calendar">
           <div class="calendar-head">
             <div class="calendar-title-group">
               <span class="streak-fire-lg">🔥</span>
               <div class="section-title">连续打卡 <strong id="streak-count">0</strong> 天</div>
             </div>
-            <button type="button" class="btn-ghost-sm" id="btn-toggle-heatmap">月度热力 ▾</button>
+            <button type="button" class="btn-ghost-sm" id="btn-toggle-heatmap">热力分布 ▾</button>
           </div>
           <div class="week-grid" id="week-grid"></div>
         </div>
 
-        <!-- ROW 3 FULL-WIDTH BOTTOM DRAWER (PC Only): 35-Day Heatmap -->
+        <!-- ROW 3 FULL-WIDTH BOTTOM DRAWER (PC Only): Heatmap -->
         <div class="glass-card heatmap-drawer-card hidden" id="heatmap-drawer">
           <div class="heatmap-header">
             <div class="heatmap-title-row">
-              <strong>近 35 天学习热力图</strong>
+              <strong>近 35 天热力分布</strong>
               <span class="heatmap-summary-pill" id="heatmap-summary-pill">累计打卡 0 天</span>
             </div>
             <div class="heatmap-legend">
@@ -221,138 +209,140 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 2: LEARN CARDS ==================== -->
-    <section id="view-learn" class="view" aria-label="卡片跟读学习">
-      <div class="subview-topbar">
-        <div class="topbar-left-group">
-          <button type="button" class="btn-back" data-nav="home">← 首页</button>
-          <button type="button" class="btn-back btn-undo-word hidden" id="btn-undo-prev" title="回看上一个单词">↩ 上一词</button>
-        </div>
+    <!-- ==================== VIEW 2: LEARN CARDS 5.0 ==================== -->
+    <section id="view-learn" class="view" aria-label="背单词">
+      <!-- Ultra-clean Topbar: ← | Mini Frog + 0/10 | 美音 + 1.0x -->
+      <div class="subview-topbar learn-topbar">
+        <button type="button" class="btn-back btn-back-arrow" data-nav="home" aria-label="返回首页">←</button>
 
         <div class="learn-center-status">
           <span class="mini-companion-frog" id="learn-companion-frog"></span>
-          <div class="subview-progress-pill" id="learn-progress-pill">第 1 组 · 0 / 10</div>
+          <div class="subview-progress-pill" id="learn-progress-pill">0 / 10</div>
         </div>
 
         <div class="learn-tools">
           <button type="button" class="tool-pill" id="btn-accent-toggle">美音</button>
           <button type="button" class="tool-pill" id="btn-speed-toggle">1.0x</button>
-          <button type="button" class="tool-pill" id="btn-cloze-toggle">挖空</button>
         </div>
       </div>
 
-      <div class="thin-progress"><div class="thin-progress-fill" id="learn-bar-fill"></div></div>
+      <div class="thin-progress learn-thin-progress"><div class="thin-progress-fill" id="learn-bar-fill"></div></div>
 
+      <!-- Full-Height Flex Stage (Eliminates Bottom Blank Area on Mobile!) -->
       <div class="learn-stage" id="learn-stage">
-        <div class="flashcard-scene" id="flashcard-scene">
-          <div class="flashcard" id="flashcard">
-            <div class="card-face card-front glass-card">
-              <div class="card-top-meta">
-                <div class="card-badge-group">
-                  <span class="word-type-badge" id="card-type-badge">今日新词</span>
-                  <span class="repeat-dots-wrap hidden" id="card-repeat-dots"></span>
-                </div>
-                <div class="card-top-actions">
-                  <button type="button" class="mini-icon-btn" id="btn-star-word" title="星标优先复习">☆</button>
-                  <button type="button" class="mini-icon-btn" id="btn-play-word-front" title="朗读单词 (R)">🔊</button>
-                  <button type="button" class="mini-icon-btn btn-trash-word" id="btn-trash-word-front" title="彻底掌握，不再重复">🗑️</button>
-                </div>
-              </div>
-
-              <div class="word-display-block">
-                <h2 class="word-main" id="card-word">abandon</h2>
-                <div class="word-phonetic-row">
-                  <span class="word-pos" id="card-pos">v.</span>
-                  <span class="word-phonetic" id="card-phonetic">/ə'bændən/</span>
-                </div>
-              </div>
-
-              <div class="example-box front-example">
-                <div class="example-head">
-                  <span>语境例句</span>
-                  <button type="button" class="btn-text-sm" id="btn-play-sent-front">🔊 读例句</button>
-                </div>
-                <p class="example-en" id="card-en-front">How could she abandon her own child?</p>
-              </div>
-
-              <div class="speech-box" id="speech-box">
-                <div class="speech-box-head">
-                  <label class="switch-label">
-                    <input type="checkbox" id="toggle-mic-scoring" />
-                    <span class="switch-slider"></span>
-                    <span>麦克风跟读打分</span>
-                  </label>
-                  <span class="speech-support-hint" id="speech-support-hint"></span>
-                </div>
-                <div class="speech-controls hidden" id="speech-controls">
-                  <button type="button" class="btn-mic" id="btn-mic-record">
-                    <span class="mic-dot"></span>
-                    <span id="mic-btn-text">点击跟读当前单词</span>
-                  </button>
-                  <div class="speech-result hidden" id="speech-result">
-                    <div class="speech-score-badge" id="speech-score-badge">92 分</div>
-                    <div class="speech-feedback" id="speech-feedback"></div>
+        <div class="learn-card-area" id="learn-card-area">
+          <div class="flashcard-scene" id="flashcard-scene">
+            <div class="flashcard" id="flashcard">
+              <!-- FRONT FACE (Locked from flipping until user grades!) -->
+              <div class="card-face card-front glass-card">
+                <div class="card-top-meta">
+                  <div class="card-badge-group">
+                    <span class="word-type-badge" id="card-type-badge">今日新词</span>
+                    <span class="repeat-dots-wrap hidden" id="card-repeat-dots"></span>
+                  </div>
+                  <div class="card-top-actions">
+                    <button type="button" class="mini-icon-btn" id="btn-star-word" title="加入/移出生词本">☆</button>
+                    <button type="button" class="mini-icon-btn" id="btn-play-word-front" title="朗读单词 (R)">🔊</button>
+                    <button type="button" class="mini-icon-btn btn-trash-word" id="btn-trash-word-front" title="标记为已掌握，不再重复">🗑️</button>
                   </div>
                 </div>
+
+                <!-- Whole Word + Phonetic Block Clickable to Speak (No color tint!) -->
+                <div class="word-display-block speak-hit-word" id="hit-word-front" role="button" tabindex="0" title="点击朗读单词">
+                  <h2 class="word-main" id="card-word">abandon</h2>
+                  <div class="word-phonetic-row">
+                    <span class="word-pos" id="card-pos">v.</span>
+                    <span class="word-phonetic" id="card-phonetic">/ə'bændən/</span>
+                  </div>
+                </div>
+
+                <!-- Whole Example Box Clickable to Speak -->
+                <div class="example-box front-example speak-hit-example" id="hit-sent-front" role="button" tabindex="0" title="点击朗读例句">
+                  <div class="example-head">
+                    <span>语境例句</span>
+                    <span class="example-speak-tag">🔊 读例句</span>
+                  </div>
+                  <p class="example-en" id="card-en-front">How could she abandon her own child?</p>
+                </div>
+
+                <div class="swipe-hint-bar">先选择下方熟悉度查看释义 · 左右滑动切词</div>
               </div>
 
-              <div class="flip-hint-bar">轻点卡片查看中文释义</div>
+              <!-- BACK FACE (Revealed Automatically After Grading) -->
+              <div class="card-face card-back glass-card">
+                <div class="card-top-meta">
+                  <div class="card-badge-group">
+                    <span class="word-type-badge" id="card-type-badge-back">今日新词</span>
+                    <span class="repeat-dots-wrap hidden" id="card-repeat-dots-back"></span>
+                  </div>
+                  <div class="card-top-actions">
+                    <button type="button" class="mini-icon-btn" id="btn-star-word-back" title="加入/移出生词本">☆</button>
+                    <button type="button" class="mini-icon-btn" id="btn-play-word-back" title="朗读单词 (R)">🔊</button>
+                    <button type="button" class="mini-icon-btn btn-trash-word" id="btn-trash-word-back" title="标记为已掌握，不再重复">🗑️</button>
+                  </div>
+                </div>
+
+                <div class="word-back-head speak-hit-word" id="hit-word-back" role="button" tabindex="0" title="点击朗读单词">
+                  <h2 class="word-main-sm" id="card-word-back">abandon</h2>
+                  <span class="word-phonetic" id="card-phonetic-back">/ə'bændən/</span>
+                </div>
+
+                <!-- Deduplicated Clean Meanings -->
+                <div class="meaning-box">
+                  <span class="word-pos-tag" id="card-pos-back">v.</span>
+                  <div class="word-cn-list" id="card-cn"></div>
+                </div>
+
+                <div class="example-box back-example speak-hit-example" id="hit-sent-back" role="button" tabindex="0" title="点击朗读例句">
+                  <div class="example-head">
+                    <span>双语例句</span>
+                    <span class="example-speak-tag">🔊 读例句</span>
+                  </div>
+                  <p class="example-en" id="card-en-back"></p>
+                  <p class="example-zh" id="card-zh-back"></p>
+                </div>
+              </div>
             </div>
+          </div>
 
-            <div class="card-face card-back glass-card">
-              <div class="card-top-meta">
-                <div class="card-badge-group">
-                  <span class="word-type-badge" id="card-type-badge-back">今日新词</span>
-                  <span class="repeat-dots-wrap hidden" id="card-repeat-dots-back"></span>
-                </div>
-                <div class="card-top-actions">
-                  <button type="button" class="mini-icon-btn" id="btn-star-word-back" title="星标优先复习">☆</button>
-                  <button type="button" class="mini-icon-btn" id="btn-play-word-back" title="朗读单词 (R)">🔊</button>
-                  <button type="button" class="mini-icon-btn btn-trash-word" id="btn-trash-word-back" title="彻底掌握，不再重复">🗑️</button>
-                </div>
-              </div>
-
-              <div class="word-back-head">
-                <h2 class="word-main-sm" id="card-word-back">abandon</h2>
-                <span class="word-phonetic" id="card-phonetic-back">/ə'bændən/</span>
-              </div>
-
-              <div class="meaning-box">
-                <span class="word-pos-tag" id="card-pos-back">v.</span>
-                <p class="word-cn" id="card-cn">丢弃；放弃，抛弃</p>
-              </div>
-
-              <div class="example-box back-example">
-                <div class="example-head">
-                  <span>双语例句</span>
-                  <button type="button" class="btn-text-sm" id="btn-play-sent-back">🔊 读例句</button>
-                </div>
-                <p class="example-en" id="card-en-back">How could she abandon her own child?</p>
-                <p class="example-zh" id="card-zh-back">她怎么能抛弃自己的孩子？</p>
-              </div>
-
-              <div class="flip-hint-bar">轻点卡片返回正面</div>
+          <!-- Anti-Spoiler Root / Word-Family Expansion (Unfolds smoothly ONLY after flipping to back!) -->
+          <div class="root-expand-card glass-card hidden" id="root-expand-card">
+            <div class="root-expand-head">
+              <span class="root-expand-title" id="root-expand-title">🌱 相同词根扩展</span>
+              <span class="root-expand-badge" id="root-expand-badge">-spect- = 看</span>
             </div>
+            <div class="root-items-grid" id="root-items-grid"></div>
           </div>
         </div>
 
-        <div class="mastery-bar" id="mastery-bar">
-          <button type="button" class="mastery-btn m-forgot" data-grade="forgot">
-            <span class="m-title">不认识</span>
-            <kbd>1</kbd>
-          </button>
-          <button type="button" class="mastery-btn m-vague" data-grade="vague">
-            <span class="m-title">有印象</span>
-            <kbd>2</kbd>
-          </button>
-          <button type="button" class="mastery-btn m-known" data-grade="known">
-            <span class="m-title">认识</span>
-            <kbd>3</kbd>
-          </button>
-        </div>
+        <!-- Bottom Thumb Action Dock -->
+        <div class="learn-bottom-dock">
+          <!-- State A: Before Grading (3 Mastery Buttons) -->
+          <div class="mastery-bar" id="mastery-bar">
+            <button type="button" class="mastery-btn m-forgot" data-grade="forgot">
+              <span class="m-title">不认识</span>
+              <kbd>1</kbd>
+            </button>
+            <button type="button" class="mastery-btn m-vague" data-grade="vague">
+              <span class="m-title">有印象</span>
+              <kbd>2</kbd>
+            </button>
+            <button type="button" class="mastery-btn m-known" data-grade="known">
+              <span class="m-title">认识</span>
+              <kbd>3</kbd>
+            </button>
+          </div>
 
-        <div class="pc-shortcut-bar">
-          快捷键：<kbd>Space</kbd> 翻面 · <kbd>1</kbd> 不认识 · <kbd>2</kbd> 有印象 · <kbd>3</kbd> 认识 · <kbd>R</kbd> 朗读
+          <!-- State B: After Grading & Flipped to Back (Next Word Button) -->
+          <div class="next-word-bar hidden" id="next-word-bar">
+            <button type="button" class="btn-primary btn-full btn-next-word" id="btn-next-word">
+              下一词 →
+            </button>
+          </div>
+
+          <div class="pc-shortcut-bar">
+            快捷键：<kbd>1</kbd> 不认识 · <kbd>2</kbd> 有印象 · <kbd>3</kbd> 认识 · <kbd>←/→</kbd> 切词 · <kbd>R</kbd> 朗读
+          </div>
         </div>
       </div>
     </section>
@@ -360,7 +350,7 @@
     <!-- ==================== VIEW 3: MIXED QUIZ ==================== -->
     <section id="view-quiz" class="view" aria-label="混合小测">
       <div class="subview-topbar">
-        <button type="button" class="btn-back" data-nav="home">← 首页</button>
+        <button type="button" class="btn-back btn-back-arrow" data-nav="home" aria-label="返回首页">←</button>
         <div class="learn-center-status">
           <span class="mini-companion-frog" id="quiz-companion-frog"></span>
           <div class="subview-progress-pill" id="quiz-progress-pill">1 / 10</div>
@@ -402,32 +392,32 @@
           <div class="result-stats-row">
             <div class="stat-box"><div class="stat-val" id="res-acc">90%</div><div class="stat-lbl">正确率</div></div>
             <div class="stat-box"><div class="stat-val" id="res-count">10</div><div class="stat-lbl">测验词数</div></div>
-            <div class="stat-box"><div class="stat-val" id="res-wrong">1</div><div class="stat-lbl">收入错题</div></div>
+            <div class="stat-box"><div class="stat-val" id="res-wrong">1</div><div class="stat-lbl">收入生词本</div></div>
           </div>
           <div class="result-weak-list hidden" id="result-weak-list"></div>
           <div class="complete-actions">
             <button type="button" class="btn-primary hidden" id="btn-quiz-next-group">继续下一组</button>
             <button type="button" class="btn-primary" id="btn-open-poster-after-quiz">🎨 生成今日战绩卡</button>
-            <button type="button" class="btn-secondary" id="btn-go-frog-after-quiz">🐸 去小蛙跳荷叶</button>
+            <button type="button" class="btn-secondary" id="btn-go-extra-after-quiz">➕ 再来一组加餐</button>
             <button type="button" class="btn-ghost-sm" data-nav="home">返回首页</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== VIEW 4: FROG LEAP CHALLENGE (4.0) ==================== -->
+    <!-- ==================== VIEW 4: FROG LEAP CHALLENGE ==================== -->
     <section id="view-frog" class="view" aria-label="小蛙跳荷叶">
       <div id="frog-lobby" class="frog-lobby">
         <div class="subview-topbar">
-          <button type="button" class="btn-back" data-nav="home">← 首页</button>
+          <button type="button" class="btn-back btn-back-arrow" data-nav="home" aria-label="返回首页">←</button>
           <div class="subview-progress-pill" id="frog-streak-pill">小蛙连胜 0 天</div>
           <button type="button" class="btn-back" id="btn-rule-frog">? 规则</button>
         </div>
 
         <div class="glass-card frog-lobby-card">
           <div class="frog-lobby-hero">
-            <!-- Clickable Frog Avatar -> Opens Wardrobe Directly (Fig 7) -->
-            <button type="button" class="frog-lobby-avatar-btn" id="btn-lobby-frog-wardrobe" title="点击进入小蛙衣橱与荣誉墙">
+            <!-- Clean Pure-White Background Frog Avatar (No Green Box per Fig 4!) -->
+            <button type="button" class="frog-lobby-avatar-btn" id="btn-lobby-frog-wardrobe" title="点击进入小蛙衣橱">
               <div class="frog-lobby-avatar" id="frog-lobby-svg"></div>
               <span class="avatar-wardrobe-pill">✨ 点击换装</span>
             </button>
@@ -445,27 +435,21 @@
           </div>
 
           <div class="frog-source-banner" id="frog-source-banner">本轮词源：词库 15 词</div>
-
-          <!-- Updated 5 Milestone Cards: 3d小嫩芽 / 7d学士帽 / 14d金丝眼镜 / 21d荷叶伞 / 30d小皇冠 -->
           <div class="milestone-mini-track" id="frog-milestone-track"></div>
 
           <div class="frog-lobby-actions">
-            <button type="button" class="btn-primary btn-frog-start" id="btn-start-frog-game">
-              开始今日挑战
-            </button>
+            <button type="button" class="btn-primary btn-frog-start" id="btn-start-frog-game">开始今日挑战</button>
           </div>
-          <p class="frog-lobby-tip">PC 端按键盘 1 / 2 / 3 / 4 可快速选荷叶</p>
+          <p class="frog-lobby-tip">PC 端按键盘 1 / 2 / 3 / 4 快速选荷叶</p>
         </div>
       </div>
 
-      <!-- Fullscreen Locked Pond Arena (Word Dock in Upper-Center per Fig 3, No Scroll!) -->
       <div id="frog-arena" class="frog-arena hidden">
         <div class="pond-stage" id="pond-stage">
           <div class="water-flow-layer"></div>
           <div class="water-ripples-layer"></div>
           <div class="pond-ecology-layer" id="pond-ecology-layer"></div>
 
-          <!-- Top HUD -->
           <div class="pond-hud">
             <div class="pond-hud-left">
               <button type="button" class="pond-exit-btn" id="btn-quit-frog" title="退出挑战">✕</button>
@@ -476,9 +460,7 @@
             </div>
 
             <div class="pond-timer-wrap" aria-label="5秒倒计时">
-              <div class="pond-timer-bar">
-                <div class="pond-timer-fill" id="pond-timer-fill"></div>
-              </div>
+              <div class="pond-timer-bar"><div class="pond-timer-fill" id="pond-timer-fill"></div></div>
               <span class="pond-timer-sec" id="pond-timer-sec">5.0s</span>
             </div>
 
@@ -489,7 +471,6 @@
             </div>
           </div>
 
-          <!-- UPPER-CENTER WORD STAGE (Moved above Lily Pads per Fig 3!) -->
           <div class="pond-upper-word-stage">
             <div class="pond-word-dock" id="pond-word-dock">
               <div class="pond-word-main-row">
@@ -503,10 +484,8 @@
             </div>
           </div>
 
-          <!-- LOWER LILY PAD ROWS + FROG -->
           <div class="pond-pads-viewport" id="pond-pads-viewport">
             <div class="pond-rows-track" id="pond-rows-track"></div>
-
             <div class="pond-frog-anchor" id="pond-frog-anchor">
               <div class="pond-frog-base-pad"></div>
               <div class="pond-frog-sprite" id="pond-frog-sprite"></div>
@@ -514,7 +493,6 @@
             </div>
           </div>
 
-          <!-- 3-2-1 Resume Countdown Overlay -->
           <div class="pond-countdown-overlay hidden" id="pond-countdown-overlay">
             <div class="countdown-num" id="pond-countdown-num">3</div>
             <div class="countdown-sub">准备继续挑战</div>
@@ -522,7 +500,6 @@
         </div>
       </div>
 
-      <!-- Challenge End Overlay -->
       <div id="frog-end-panel" class="frog-end-panel hidden">
         <div class="glass-card complete-card frog-end-card">
           <div class="complete-mascot" id="frog-end-mascot"></div>
@@ -541,7 +518,6 @@
             <p id="unlock-desc"></p>
           </div>
 
-          <!-- Share-to-Continue Revive Box -->
           <div class="revive-box hidden" id="revive-box">
             <button type="button" class="btn-primary btn-full btn-revive" id="btn-share-revive">
               🔗 分享给好友获得一次继续挑战的机会
@@ -561,7 +537,7 @@
     <!-- ==================== VIEW 5: TODAY'S LIST ==================== -->
     <section id="view-today" class="view" aria-label="今日词表">
       <div class="subview-topbar">
-        <button type="button" class="btn-back" data-nav="home">← 首页</button>
+        <button type="button" class="btn-back btn-back-arrow" data-nav="home" aria-label="返回首页">←</button>
         <h2 class="subview-title">今日词表</h2>
         <button type="button" class="btn-primary-sm" id="btn-today-go-learn">去学习</button>
       </div>
@@ -569,25 +545,25 @@
       <div class="word-list-container" id="today-word-list"></div>
     </section>
 
-    <!-- ==================== VIEW 6: MISTAKE NOTEBOOK ==================== -->
-    <section id="view-mistakes" class="view" aria-label="错题本">
+    <!-- ==================== VIEW 6: VOCAB BOOK ("生词本") ==================== -->
+    <section id="view-vocab" class="view" aria-label="生词本">
       <div class="subview-topbar">
-        <button type="button" class="btn-back" data-nav="home">← 首页</button>
+        <button type="button" class="btn-back btn-back-arrow" data-nav="home" aria-label="返回首页">←</button>
         <div class="topbar-title-with-rule">
-          <h2 class="subview-title">错题本</h2>
-          <button type="button" class="btn-rule-icon" id="btn-rule-mistake" title="查看错题规则">?</button>
+          <h2 class="subview-title">生词本</h2>
+          <button type="button" class="btn-rule-icon" id="btn-rule-vocab" title="查看生词本规则">?</button>
         </div>
-        <button type="button" class="btn-primary-sm" id="btn-mistake-drill">错题突击测</button>
+        <button type="button" class="btn-primary-sm" id="btn-vocab-drill">生词快测</button>
       </div>
-      <div class="word-list-container" id="mistakes-word-list"></div>
+      <div class="word-list-container" id="vocab-word-list"></div>
     </section>
 
-    <!-- ==================== VIEW 7: BROWSE LEXICON ==================== -->
-    <section id="view-browse" class="view" aria-label="浏览词库">
+    <!-- ==================== VIEW 7: LEXICON ("词库" + "🎲 随机抽测") ==================== -->
+    <section id="view-browse" class="view" aria-label="词库">
       <div class="subview-topbar">
-        <button type="button" class="btn-back" data-nav="home">← 首页</button>
-        <h2 class="subview-title">词库与生词</h2>
-        <button type="button" class="btn-primary-sm" id="btn-open-add-word">+ 添加生词</button>
+        <button type="button" class="btn-back btn-back-arrow" data-nav="home" aria-label="返回首页">←</button>
+        <h2 class="subview-title">词库</h2>
+        <button type="button" class="btn-primary-sm" id="btn-spot-quiz">🎲 随机抽测</button>
       </div>
 
       <div class="browse-toolbar glass-card">
@@ -595,12 +571,12 @@
           <span class="search-icon">🔍</span>
           <input type="search" id="browse-search-input" placeholder="搜索英文单词或中文释义..." />
         </div>
+        <!-- Clean Single-Row 4 Mutually-Exclusive Filters -->
         <div class="filter-pills" id="browse-filters">
           <button type="button" class="filter-pill active" data-filter="all">全部</button>
-          <button type="button" class="filter-pill" data-filter="starred">⭐ 优先队列</button>
-          <button type="button" class="filter-pill" data-filter="learning">学习中</button>
-          <button type="button" class="filter-pill" data-filter="trashed">🗑️ 已斩词</button>
-          <button type="button" class="filter-pill" data-filter="custom">自定义词</button>
+          <button type="button" class="filter-pill" data-filter="vocab">⭐ 生词本</button>
+          <button type="button" class="filter-pill" data-filter="reviewing">复习中</button>
+          <button type="button" class="filter-pill" data-filter="mastered">已掌握</button>
         </div>
       </div>
 
@@ -623,10 +599,10 @@
       <span class="tab-label">挑战</span>
       <span class="tab-dot hidden" id="tab-frog-dot"></span>
     </button>
-    <button type="button" class="tab-item" data-tab="mistakes">
-      <span class="tab-icon">📌</span>
-      <span class="tab-label">错题</span>
-      <span class="tab-badge hidden" id="tab-mistake-badge">0</span>
+    <button type="button" class="tab-item" data-tab="vocab">
+      <span class="tab-icon">⭐</span>
+      <span class="tab-label">生词</span>
+      <span class="tab-badge hidden" id="tab-vocab-badge">0</span>
     </button>
     <button type="button" class="tab-item" data-tab="browse">
       <span class="tab-icon">📚</span>
@@ -634,14 +610,14 @@
     </button>
   </nav>
 
-  <!-- ==================== MODAL: ONBOARDING ==================== -->
+  <!-- ==================== MODAL: FIRST-TIME ONBOARDING (With 160 & 200) ==================== -->
   <div class="modal-backdrop hidden" id="modal-onboarding" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
     <div class="modal-dialog onboarding-dialog glass-card">
       <div class="onboarding-head">
         <div class="onboarding-frog" id="onboarding-frog-svg"></div>
         <div>
           <h3 id="onboarding-title">制定你的荷塘背词计划</h3>
-          <p class="onboarding-sub">随时可在右上角「设置」中调整</p>
+          <p class="onboarding-sub">随时可在右上角「设置」中调整，完成后也可无限加餐</p>
         </div>
       </div>
 
@@ -657,13 +633,15 @@
         </div>
 
         <div class="plan-block">
-          <label>2. 每日词量</label>
-          <div class="seg-grid-5" id="ob-goals">
+          <label>2. 每日词量（完成后可继续加餐）</label>
+          <div class="seg-grid-7" id="ob-goals">
             <button type="button" class="seg-btn" data-ob-goal="10">10</button>
             <button type="button" class="seg-btn active" data-ob-goal="20">20</button>
             <button type="button" class="seg-btn" data-ob-goal="40">40</button>
             <button type="button" class="seg-btn" data-ob-goal="80">80</button>
             <button type="button" class="seg-btn" data-ob-goal="100">100</button>
+            <button type="button" class="seg-btn" data-ob-goal="160">160</button>
+            <button type="button" class="seg-btn" data-ob-goal="200">200</button>
           </div>
         </div>
 
@@ -698,6 +676,50 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: FIRST-TIME LEARN GUIDE ==================== -->
+  <div class="modal-backdrop hidden" id="modal-guide-learn" role="dialog" aria-modal="true" aria-labelledby="guide-learn-title">
+    <div class="modal-dialog sm-dialog glass-card">
+      <div class="modal-header">
+        <h3 id="guide-learn-title">✨ 背词小贴士</h3>
+      </div>
+      <div class="guide-steps-list">
+        <div class="guide-step-item">
+          <span class="guide-step-icon">🧠</span>
+          <div><strong>先选熟悉度再看释义</strong><br>点击下方「不认识 / 有印象 / 认识」后，卡片自动翻转展示释义与同根词扩展。</div>
+        </div>
+        <div class="guide-step-item">
+          <span class="guide-step-icon">🔊</span>
+          <div><strong>点击即朗读</strong><br>轻点单词本身或例句整块区域，可直接发音。</div>
+        </div>
+        <div class="guide-step-item">
+          <span class="guide-step-icon">👆</span>
+          <div><strong>手势滑词与斩词</strong><br><strong>左滑</strong>进入下一词，<strong>右滑</strong>回看上一词；点右上角 🗑️ 标记已掌握不再出现。</div>
+        </div>
+      </div>
+      <button type="button" class="btn-primary btn-full" id="btn-dismiss-guide-learn">知道了，开始背词</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FIRST-TIME FROG GUIDE ==================== -->
+  <div class="modal-backdrop hidden" id="modal-guide-frog" role="dialog" aria-modal="true" aria-labelledby="guide-frog-title">
+    <div class="modal-dialog sm-dialog glass-card">
+      <div class="modal-header">
+        <h3 id="guide-frog-title">🐸 小蛙跳荷叶玩法</h3>
+      </div>
+      <div class="guide-steps-list">
+        <div class="guide-step-item">
+          <span class="guide-step-icon">⏱️</span>
+          <div><strong>5 秒快速反应</strong><br>看水池上方英文单词，5 秒内点击正确中文释义的荷叶让小跃跳过去。</div>
+        </div>
+        <div class="guide-step-item">
+          <span class="guide-step-icon">❤️</span>
+          <div><strong>3 颗生命点 · 每天 3 次机会</strong><br>共 15 题，答错自动收入生词本；连续通关解锁小嫩芽、学士帽、小皇冠等装扮！</div>
+        </div>
+      </div>
+      <button type="button" class="btn-primary btn-full" id="btn-dismiss-guide-frog">开始跳跃！</button>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: GROUP DONE ==================== -->
   <div class="modal-backdrop hidden" id="modal-group-done" role="dialog" aria-modal="true" aria-labelledby="group-done-title">
     <div class="modal-dialog sm-dialog glass-card group-done-dialog">
@@ -723,7 +745,6 @@
         <h3 id="share-revive-title">分享给好友 · 继续挑战</h3>
         <button type="button" class="modal-close" data-close-modal="modal-share-revive">✕</button>
       </div>
-
       <div class="share-card-box">
         <div class="share-card-inner">
           <div class="share-card-frog" id="share-revive-frog"></div>
@@ -733,13 +754,11 @@
           </div>
         </div>
       </div>
-
       <div id="share-step-copy">
         <button type="button" class="btn-primary btn-full" id="btn-copy-share-link">
           🔗 分享给好友获得一次继续挑战的机会
         </button>
       </div>
-
       <div id="share-step-continue" class="hidden">
         <p class="share-copied-ok">✓ 分享链接已复制，快发给好友一起背词吧！</p>
         <button type="button" class="btn-primary btn-full" id="btn-resume-after-share">
@@ -749,7 +768,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: RULES POPUP (Memory / Mistakes / Frog) ==================== -->
+  <!-- ==================== MODAL: RULES ==================== -->
   <div class="modal-backdrop hidden" id="modal-rules" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
     <div class="modal-dialog sm-dialog glass-card">
       <div class="modal-header">
@@ -761,11 +780,11 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: MOBILE MONTHLY HEATMAP ==================== -->
+  <!-- ==================== MODAL: MOBILE HEATMAP ("热力分布") ==================== -->
   <div class="modal-backdrop hidden" id="modal-heatmap" role="dialog" aria-modal="true" aria-labelledby="mobile-heatmap-title">
     <div class="modal-dialog sm-dialog glass-card">
       <div class="modal-header">
-        <h3 id="mobile-heatmap-title">近 35 天学习热力图</h3>
+        <h3 id="mobile-heatmap-title">近 35 天热力分布</h3>
         <button type="button" class="modal-close" data-close-modal="modal-heatmap">✕</button>
       </div>
       <div class="heatmap-header">
@@ -784,11 +803,11 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: ADD TO HOME SCREEN GUIDE ==================== -->
+  <!-- ==================== MODAL: INSTALL GUIDE ==================== -->
   <div class="modal-backdrop hidden" id="modal-install" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
     <div class="modal-dialog sm-dialog glass-card">
       <div class="modal-header">
-        <h3 id="install-modal-title">📲 添加到桌面（像 App 一样打开）</h3>
+        <h3 id="install-modal-title">📲 添加到桌面</h3>
         <button type="button" class="modal-close" data-close-modal="modal-install">✕</button>
       </div>
       <div class="install-guide-body" id="install-guide-body"></div>
@@ -796,7 +815,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: DAILY PNG POSTER ==================== -->
+  <!-- ==================== MODAL: POSTER ==================== -->
   <div class="modal-backdrop hidden" id="modal-poster" role="dialog" aria-modal="true" aria-labelledby="poster-modal-title">
     <div class="modal-dialog poster-dialog glass-card">
       <div class="modal-header">
@@ -822,7 +841,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: FROG WARDROBE & HONORS ==================== -->
+  <!-- ==================== MODAL: WARDROBE ==================== -->
   <div class="modal-backdrop hidden" id="modal-wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title">
     <div class="modal-dialog wardrobe-dialog glass-card">
       <div class="modal-header">
@@ -833,7 +852,7 @@
         <div class="wardrobe-preview">
           <div class="wardrobe-frog-stage" id="wardrobe-frog-stage"></div>
           <div class="wardrobe-title-badge" id="wardrobe-current-title">荷塘见习蛙</div>
-          <p class="wardrobe-progress-text" id="wardrobe-progress-text">当前小蛙连胜 0 天</p>
+          <p class="wardrobe-progress-text" id="wardrobe-progress-text">当前连胜 0 天</p>
         </div>
         <div class="wardrobe-grid-section">
           <h4>连胜装扮图鉴</h4>
@@ -843,53 +862,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: ADD CUSTOM WORD ==================== -->
-  <div class="modal-backdrop hidden" id="modal-add-word" role="dialog" aria-modal="true" aria-labelledby="add-word-title">
-    <div class="modal-dialog sm-dialog glass-card">
-      <div class="modal-header">
-        <h3 id="add-word-title">添加自定义生词</h3>
-        <button type="button" class="modal-close" data-close-modal="modal-add-word">✕</button>
-      </div>
-      <form id="form-add-word" class="form-stack">
-        <div class="form-field">
-          <label for="input-w">英文单词 *</label>
-          <input type="text" id="input-w" required placeholder="例如：serendipity" />
-        </div>
-        <div class="form-row-2">
-          <div class="form-field">
-            <label for="input-ph">音标（可选）</label>
-            <input type="text" id="input-ph" placeholder="/ˌserənˈdɪpəti/" />
-          </div>
-          <div class="form-field">
-            <label for="input-pos">词性（可选）</label>
-            <input type="text" id="input-pos" placeholder="n." />
-          </div>
-        </div>
-        <div class="form-field">
-          <label for="input-cn">中文释义 *</label>
-          <input type="text" id="input-cn" required placeholder="例如：意外之喜；机缘巧合" />
-        </div>
-        <div class="form-field">
-          <label for="input-en">英文例句（可选）</label>
-          <input type="text" id="input-en" placeholder="Finding this cafe was pure serendipity." />
-        </div>
-        <div class="form-field">
-          <label for="input-zh">例句中文（可选）</label>
-          <input type="text" id="input-zh" placeholder="发现这家咖啡馆纯属美丽的巧合。" />
-        </div>
-        <label class="checkbox-row">
-          <input type="checkbox" id="input-queue-now" checked />
-          <span>立即加入今日优先学习队列</span>
-        </label>
-        <div class="form-actions">
-          <button type="button" class="btn-secondary" data-close-modal="modal-add-word">取消</button>
-          <button type="submit" class="btn-primary">保存生词</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: SETTINGS (PLAN + RECOVERY CODE + INSTALL GUIDE) ==================== -->
+  <!-- ==================== MODAL: SETTINGS (With 160 & 200) ==================== -->
   <div class="modal-backdrop hidden" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-dialog md-dialog glass-card">
       <div class="modal-header">
@@ -899,8 +872,8 @@
       <div class="settings-list">
         <div class="setting-item">
           <div>
-            <div class="setting-name">每日背词数量</div>
-            <div class="setting-desc">实时生效</div>
+            <div class="setting-name">每日背词目标</div>
+            <div class="setting-desc">完成后仍可点「再来一组」不限上限</div>
           </div>
           <select id="set-daily-goal" class="select-input">
             <option value="10">每天 10 词</option>
@@ -908,6 +881,8 @@
             <option value="40">每天 40 词</option>
             <option value="80">每天 80 词</option>
             <option value="100">每天 100 词</option>
+            <option value="160">每天 160 词</option>
+            <option value="200">每天 200 词</option>
           </select>
         </div>
 
@@ -925,7 +900,6 @@
         <div class="setting-item">
           <div>
             <div class="setting-name">选词顺序</div>
-            <div class="setting-desc">乱序更利于真实记忆</div>
           </div>
           <select id="set-order-mode" class="select-input">
             <option value="shuffle">乱序（推荐）</option>
@@ -936,7 +910,6 @@
         <div class="setting-item">
           <div>
             <div class="setting-name">小测节奏</div>
-            <div class="setting-desc">每组结束也可自由选择</div>
           </div>
           <select id="set-quiz-mode" class="select-input">
             <option value="group">随组快测</option>
@@ -947,9 +920,7 @@
         <div class="setting-divider"></div>
 
         <div class="setting-item">
-          <div>
-            <div class="setting-name">切词自动朗读</div>
-          </div>
+          <div><div class="setting-name">切词自动朗读</div></div>
           <label class="switch-label">
             <input type="checkbox" id="set-auto-speak" checked />
             <span class="switch-slider"></span>
@@ -957,9 +928,7 @@
         </div>
 
         <div class="setting-item">
-          <div>
-            <div class="setting-name">默认发音口音</div>
-          </div>
+          <div><div class="setting-name">默认发音口音</div></div>
           <select id="set-accent" class="select-input">
             <option value="en-US">美式英语 (US)</option>
             <option value="en-GB">英式英语 (UK)</option>
@@ -976,10 +945,9 @@
 
         <div class="setting-divider"></div>
 
-        <!-- Plan A: 1-Click Recovery Code for Mobile Anti-Cache-Clear -->
         <div class="recovery-box">
           <div class="setting-name">🛡️ 进度恢复码（防清缓存 / 换设备）</div>
-          <div class="setting-desc">一键复制存进微信收藏或备忘录，清缓存后粘贴即可秒恢复</div>
+          <div class="setting-desc">一键复制存进微信收藏或备忘录，清缓存后粘贴秒恢复</div>
           <div class="recovery-actions">
             <button type="button" class="btn-secondary-sm" id="btn-copy-recovery">📋 复制恢复码</button>
             <button type="button" class="btn-secondary-sm" id="btn-toggle-paste-recovery">📥 粘贴恢复</button>
@@ -990,15 +958,13 @@
             </label>
           </div>
           <div class="recovery-paste-area hidden" id="recovery-paste-area">
-            <textarea id="input-recovery-code" rows="3" placeholder="在此粘贴 LEXI4- 开头的恢复码..."></textarea>
+            <textarea id="input-recovery-code" rows="3" placeholder="在此粘贴 LEXI5- 开头的恢复码..."></textarea>
             <button type="button" class="btn-primary-sm" id="btn-apply-recovery">确认恢复进度</button>
           </div>
         </div>
 
         <div class="setting-item">
-          <div>
-            <div class="setting-name text-danger">重置全部本地进度</div>
-          </div>
+          <div><div class="setting-name text-danger">重置全部本地进度</div></div>
           <button type="button" class="btn-danger-sm" id="btn-reset-data">清空数据</button>
         </div>
       </div>
@@ -1007,14 +973,15 @@
 
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Scripts with ?v=4.0 cache-buster for instant GitHub Pages & PWA refresh -->
-  <script src="./js/config.js?v=4.0"></script>
-  <script src="./js/frog.js?v=4.0"></script>
-  <script src="./js/store.js?v=4.0"></script>
-  <script src="./js/speech.js?v=4.0"></script>
-  <script src="./js/poster.js?v=4.0"></script>
-  <script src="./js/learn.js?v=4.0"></script>
-  <script src="./js/frog-game.js?v=4.0"></script>
-  <script src="./js/app.js?v=4.0"></script>
+  <!-- Scripts with ?v=5.0 cache-buster -->
+  <script src="./js/config.js?v=5.0"></script>
+  <script src="./js/roots.js?v=5.0"></script>
+  <script src="./js/frog.js?v=5.0"></script>
+  <script src="./js/store.js?v=5.0"></script>
+  <script src="./js/speech.js?v=5.0"></script>
+  <script src="./js/poster.js?v=5.0"></script>
+  <script src="./js/learn.js?v=5.0"></script>
+  <script src="./js/frog-game.js?v=5.0"></script>
+  <script src="./js/app.js?v=5.0"></script>
 </body>
 </html>

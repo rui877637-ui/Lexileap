@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LexiLeap 4.0 Config: Unified Mint Palette, Updated Milestones, Skins & Utils
+   LexiLeap 5.0 Config: Unified Mint Palette, Milestones, Clean Meanings
    ========================================================================== */
 (function () {
   const UNIFIED_COLOR = '#10b981';
@@ -15,63 +15,13 @@
     toefl: { id: 'toefl', name: '托福高阶词库', shortName: '托福词库', count: 10366, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/toefl.js' }
   };
 
-  // Updated 4.0 Milestone Rewards:
-  // 3d-小嫩芽 | 7d-学士帽 | 14d-金丝眼镜 | 21d-荷叶伞 | 30d-小皇冠
   const MILESTONES = [
-    {
-      days: 0,
-      id: 'none',
-      badge: '荷塘见习蛙',
-      accessoryName: '初始小跃',
-      emoji: '🐸',
-      desc: '圆滚滚大眼睛的初始形态',
-      skinId: 'classic'
-    },
-    {
-      days: 3,
-      id: 'sprout',
-      badge: '3日初入荷塘',
-      accessoryName: '小嫩芽',
-      emoji: '🌱',
-      desc: '连胜 3 天解锁「小嫩芽」头饰',
-      skinId: null
-    },
-    {
-      days: 7,
-      id: 'gradcap',
-      badge: '7日记忆大师',
-      accessoryName: '学士帽',
-      emoji: '🎓',
-      desc: '连胜 7 天解锁「学士帽」+ 静谧夏荷战绩卡',
-      skinId: 'summer_lotus'
-    },
-    {
-      days: 14,
-      id: 'scholar',
-      badge: '14日记忆大师',
-      accessoryName: '金丝眼镜',
-      emoji: '👓',
-      desc: '连胜 14 天解锁「金丝眼镜」+ 暮色荷风战绩卡',
-      skinId: 'twilight_pond'
-    },
-    {
-      days: 21,
-      id: 'umbrella',
-      badge: '21日记忆大师',
-      accessoryName: '荷叶伞',
-      emoji: '☂️',
-      desc: '连胜 21 天解锁「荷叶伞」+ 星夜萤火战绩卡',
-      skinId: 'starry_firefly'
-    },
-    {
-      days: 30,
-      id: 'crown',
-      badge: '30日荷塘之王',
-      accessoryName: '小皇冠',
-      emoji: '👑',
-      desc: '连胜 30 天解锁「小皇冠」与荷塘锦鲤彩蛋',
-      skinId: 'starry_firefly'
-    }
+    { days: 0, id: 'none', badge: '荷塘见习蛙', accessoryName: '初始小跃', emoji: '🐸', desc: '圆滚滚大眼睛的初始形态', skinId: 'classic' },
+    { days: 3, id: 'sprout', badge: '3日初入荷塘', accessoryName: '小嫩芽', emoji: '🌱', desc: '连胜 3 天解锁「小嫩芽」头饰', skinId: null },
+    { days: 7, id: 'gradcap', badge: '7日记忆大师', accessoryName: '学士帽', emoji: '🎓', desc: '连胜 7 天解锁「学士帽」+ 静谧夏荷战绩卡', skinId: 'summer_lotus' },
+    { days: 14, id: 'scholar', badge: '14日记忆大师', accessoryName: '金丝眼镜', emoji: '👓', desc: '连胜 14 天解锁「金丝眼镜」+ 暮色荷风战绩卡', skinId: 'twilight_pond' },
+    { days: 21, id: 'umbrella', badge: '21日记忆大师', accessoryName: '荷叶伞', emoji: '☂️', desc: '连胜 21 天解锁「荷叶伞」+ 星夜萤火战绩卡', skinId: 'starry_firefly' },
+    { days: 30, id: 'crown', badge: '30日荷塘之王', accessoryName: '小皇冠', emoji: '👑', desc: '连胜 30 天解锁「小皇冠」与荷塘锦鲤彩蛋', skinId: 'starry_firefly' }
   ];
 
   const POSTER_SKINS = [
@@ -134,16 +84,52 @@
     return `${y}-${m}-${day}`;
   }
 
+  /**
+   * 5.0 Smart Meaning Deduplication & Cleaning
+   * Cleans merged dictionary artifacts like "反常的, 变态的；反常的， 变态的" -> ["反常的，变态的"]
+   */
+  function cleanMeaningSegments(cn) {
+    if (!cn) return ['暂无释义'];
+    const rawParts = String(cn)
+      .split(/[；;]/)
+      .map(s => s.replace(/\s+/g, '').replace(/,/g, '，').trim())
+      .filter(Boolean);
+
+    const seenNorm = new Set();
+    const uniqueParts = [];
+
+    for (const seg of rawParts) {
+      // Split sub-clauses inside one segment and deduplicate duplicate sub-items
+      const subItems = seg.split('，').map(x => x.trim()).filter(Boolean);
+      const dedupSubs = [];
+      for (const sub of subItems) {
+        if (!seenNorm.has(sub)) {
+          seenNorm.add(sub);
+          dedupSubs.push(sub);
+        }
+      }
+      if (dedupSubs.length > 0) {
+        uniqueParts.push(dedupSubs.join('，'));
+      }
+    }
+
+    return uniqueParts.length ? uniqueParts : [cn.trim()];
+  }
+
+  function formatCleanMeaning(cn) {
+    return cleanMeaningSegments(cn).join('；');
+  }
+
   function shortenMeaning(cn) {
-    if (!cn) return '释义';
-    const clean = cn
+    const cleaned = formatCleanMeaning(cn);
+    const stripped = cleaned
       .replace(/\[[^\]]*\]/g, '')
       .replace(/【[^】]*】/g, '')
       .replace(/\([^)]*\)/g, '')
       .replace(/（[^）]*）/g, '')
       .trim();
-    const parts = clean.split(/[；;,，、]/).map(s => s.trim()).filter(Boolean);
-    if (parts.length === 0) return cn.slice(0, 6);
+    const parts = stripped.split(/[；;,，、]/).map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return cleaned.slice(0, 6);
     let out = parts[0];
     if (out.length <= 2 && parts[1] && (out.length + parts[1].length + 1) <= 7) {
       out = out + '；' + parts[1];
@@ -177,6 +163,8 @@
     POSTER_SKINS,
     QUOTES,
     getDateKey,
+    cleanMeaningSegments,
+    formatCleanMeaning,
     shortenMeaning,
     escapeHtml,
     shuffle

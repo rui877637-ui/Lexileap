@@ -1,41 +1,45 @@
 /* ==========================================================================
-   LexiLeap 4.0 Store:
-   - Seamlessly preserves existing v2/v3 localStorage data (same STORAGE_KEY)
-   - Frog challenge: 3 attempts/day + 1 share-to-continue revive/day (no warmup)
-   - Appearance: clean light / dark 2-mode (migrates legacy 'system' smoothly)
-   - Plan A persistence: navigator.storage.persist() + 1-click Recovery Code + JSON
+   LexiLeap 5.0 Store:
+   - Unified "生词本" (Star ★ === Vocab Book):
+       * Enters when: forgot/vague in study, starred ★, wrong in quiz/frog
+       * Exits when: "认识" in later review, 2x correct in quiz/frog, unstarred, or trashed ("已掌握")
+   - 4 clean mutually-exclusive lexicon filters: all | vocab | reviewing | mastered
+   - Daily goals up to 160 / 200 + UNLIMITED extra groups ("再来一组")
+   - First-time contextual onboarding guide flags (guidesSeen.learn / guidesSeen.frog)
+   - Seamless backward compatibility with v2/v3/v4 localStorage data
    ========================================================================== */
 (function () {
-  const STORAGE_KEY = 'lexileap_state_v2'; // Kept identical so GitHub Pages upgrade preserves all user data!
+  const STORAGE_KEY = 'lexileap_state_v2'; // Seamless upgrade preserves all existing progress
   const MAX_DAILY_FROG_ATTEMPTS = 3;
   const loadedScripts = {};
 
   function defaultBookProgress() {
     return {
-      words: {},
-      customWords: [],
-      dailyPlans: {},
+      words: {},       // w -> { stage, interval, nextReview, lastSeen, wrongs, vocabStreak, inVocab, trashed, learnedDate }
+      dailyPlans: {},  // YYYY-MM-DD -> { goal, groupSize, queue, learned, testedGroups, quizDone, quizAcc, quizWrong, newCount, reviewCount, extraAdded }
       activeDates: []
     };
   }
 
   function createEmptyState() {
     return {
-      version: 4,
+      version: 5,
       onboarded: false,
       activeBook: 'cet4',
+      guidesSeen: {
+        learn: false,
+        frog: false
+      },
       settings: {
-        dailyGoal: 20,
-        groupSize: 10,
+        dailyGoal: 20,       // 10 | 20 | 40 | 80 | 100 | 160 | 200
+        groupSize: 10,       // 10 | 20
         shuffleOrder: true,
-        quizMode: 'group',
-        themeMode: 'light', // 'light' | 'dark'
+        quizMode: 'group',   // 'group' | 'daily'
+        themeMode: 'light',  // 'light' | 'dark'
         accent: 'en-US',
         speed: 1.0,
         autoSpeak: true,
-        micScoring: false,
-        includeSpelling: true,
-        clozeMode: false
+        includeSpelling: true
       },
       checkins: {},
       frogChallenge: {
@@ -60,6 +64,19 @@
 
   let state = loadState();
 
+  function migrateWordRecords(wordsMap) {
+    if (!wordsMap) return {};
+    for (const rec of Object.values(wordsMap)) {
+      if (typeof rec.inVocab !== 'boolean') {
+        rec.inVocab = Boolean(rec.inMistake || rec.starred) && !rec.trashed;
+      }
+      if (typeof rec.vocabStreak !== 'number') {
+        rec.vocabStreak = rec.mistakeStreak || 0;
+      }
+    }
+    return wordsMap;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -69,6 +86,7 @@
       const merged = {
         ...base,
         ...parsed,
+        guidesSeen: { ...base.guidesSeen, ...(parsed.guidesSeen || {}) },
         settings: { ...base.settings, ...(parsed.settings || {}) },
         frogChallenge: { ...base.frogChallenge, ...(parsed.frogChallenge || {}) },
         books: {
@@ -79,18 +97,18 @@
         }
       };
 
-      // Smoothly migrate legacy 'system' themeMode into explicit 'light' or 'dark'
       if (merged.settings.themeMode !== 'light' && merged.settings.themeMode !== 'dark') {
         const prefersDark = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         merged.settings.themeMode = prefersDark ? 'dark' : 'light';
       }
 
-      // Smoothly migrate legacy single officialPlayedDate to 3-attempts counter
       const today = window.LexiConfig.getDateKey(0);
       if (!merged.frogChallenge.dailyAttemptsDate && merged.frogChallenge.officialPlayedDate === today) {
         merged.frogChallenge.dailyAttemptsDate = today;
         merged.frogChallenge.dailyAttemptsCount = 1;
       }
+
+      Object.values(merged.books).forEach(b => migrateWordRecords(b.words));
       return merged;
     } catch (e) {
       return createEmptyState();
@@ -105,12 +123,9 @@
     }
   }
 
-  // Request browser persistent storage (Plan A: helps prevent automatic eviction)
   async function requestPersistentStorage() {
     try {
-      if (navigator.storage && navigator.storage.persist) {
-        return await navigator.storage.persist();
-      }
+      if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist();
     } catch (e) {}
     return false;
   }
@@ -163,14 +178,11 @@
 
   function getBookStudyDays(bookId = state.activeBook) {
     const bState = getBookState(bookId);
-    const dates = Array.isArray(bState.activeDates) ? bState.activeDates : [];
-    return Math.max(1, dates.length);
+    return Math.max(1, Array.isArray(bState.activeDates) ? bState.activeDates.length : 0);
   }
 
   function getAllWordsForBook(bookId = state.activeBook) {
-    const builtIn = (window.LEXILEAP_LEXICONS && window.LEXILEAP_LEXICONS[bookId]) || [];
-    const custom = getBookState(bookId).customWords || [];
-    return custom.length ? [...custom, ...builtIn] : builtIn;
+    return (window.LEXILEAP_LEXICONS && window.LEXILEAP_LEXICONS[bookId]) || [];
   }
 
   function findWordObj(wordStr, bookId = state.activeBook) {
@@ -201,7 +213,7 @@
 
     const allWords = getAllWordsForBook(bookId);
     if (!allWords.length) {
-      return { goal, groupSize, queue: [], learned: [], testedGroups: [], quizDone: false, quizAcc: 0, quizWrong: [], newCount: 0, reviewCount: 0 };
+      return { goal, groupSize, queue: [], learned: [], testedGroups: [], quizDone: false, quizAcc: 0, quizWrong: [], newCount: 0, reviewCount: 0, extraAdded: 0 };
     }
 
     const preserveLearned = existing ? existing.learned.slice() : [];
@@ -209,28 +221,30 @@
     const preserveQuizDone = existing ? existing.quizDone : false;
     const preserveQuizAcc = existing ? existing.quizAcc : 0;
     const preserveQuizWrong = existing ? (existing.quizWrong || []) : [];
+    const preserveExtra = existing ? (existing.extraAdded || 0) : 0;
 
-    const dueMistakes = [];
+    // 1. Collect due reviews (VocabBook priority -> Due SRS), strictly deduplicated & capped
+    const dueVocab = [];
     const dueSrs = [];
-    const starredNew = [];
+    const vocabUnlearned = [];
     const seenDue = new Set(preserveLearned);
 
     for (const [w, rec] of Object.entries(bState.words)) {
       if (rec.trashed || seenDue.has(w)) continue;
-      if (rec.inMistake && rec.lastSeen !== today) {
-        dueMistakes.push({ w, nextReview: rec.nextReview || today });
+      if (rec.inVocab && rec.learnedDate && rec.lastSeen !== today) {
+        dueVocab.push({ w, nextReview: rec.nextReview || today });
         seenDue.add(w);
       } else if (rec.nextReview && rec.nextReview <= today && rec.lastSeen !== today) {
         dueSrs.push({ w, nextReview: rec.nextReview });
         seenDue.add(w);
-      } else if (rec.starred && !rec.learnedDate) {
-        starredNew.push(w);
+      } else if (rec.inVocab && !rec.learnedDate) {
+        vocabUnlearned.push(w);
       }
     }
 
     dueSrs.sort((a, b) => a.nextReview.localeCompare(b.nextReview));
-    const maxReviewCap = Math.min(dueMistakes.length + dueSrs.length, goal);
-    const reviewWords = [...dueMistakes.map(x => x.w), ...dueSrs.map(x => x.w)].slice(0, maxReviewCap);
+    const maxReviewCap = Math.min(dueVocab.length + dueSrs.length, goal);
+    const reviewWords = [...dueVocab.map(x => x.w), ...dueSrs.map(x => x.w)].slice(0, maxReviewCap);
     const queueSet = new Set([...preserveLearned, ...reviewWords]);
 
     const learnedNewToday = preserveLearned.filter(w => {
@@ -240,7 +254,7 @@
     const needNew = Math.max(0, goal - learnedNewToday);
 
     const newPicked = [];
-    for (const w of starredNew) {
+    for (const w of vocabUnlearned) {
       if (!queueSet.has(w) && newPicked.length < needNew) {
         newPicked.push(w);
         queueSet.add(w);
@@ -269,12 +283,42 @@
       quizAcc: preserveQuizAcc,
       quizWrong: preserveQuizWrong,
       reviewCount: reviewWords.length,
-      newCount: Math.max(0, queue.length - reviewWords.length)
+      newCount: Math.max(0, queue.length - reviewWords.length),
+      extraAdded: preserveExtra
     };
 
     bState.dailyPlans[today] = plan;
     saveState();
     return plan;
+  }
+
+  /**
+   * 5.0 Unlimited Extra Group ("再来一组") — breaks past 100/200 daily goal cap!
+   */
+  function appendExtraGroup(bookId = state.activeBook) {
+    const plan = getTodayPlan(bookId);
+    const bState = getBookState(bookId);
+    const allWords = getAllWordsForBook(bookId);
+    const gSize = getEffectiveGroupSize();
+    const inQueue = new Set(plan.queue);
+
+    // Pick unlearned & non-trashed words first (starred/inVocab unlearned first)
+    let candidates = allWords.filter(item => {
+      const r = bState.words[item.w];
+      return !r?.trashed && !r?.learnedDate && !inQueue.has(item.w);
+    });
+    if (state.settings.shuffleOrder) candidates = window.LexiConfig.shuffle(candidates);
+
+    const added = candidates.slice(0, gSize).map(x => x.w);
+    if (!added.length) return { addedCount: 0, newGroupIdx: -1 };
+
+    plan.queue.push(...added);
+    plan.newCount += added.length;
+    plan.extraAdded = (plan.extraAdded || 0) + added.length;
+    saveState();
+
+    const groups = getTodayGroups(bookId);
+    return { addedCount: added.length, newGroupIdx: Math.max(0, groups.length - 1) };
   }
 
   function getTodayGroups(bookId = state.activeBook) {
@@ -302,6 +346,12 @@
     return idx === -1 ? Math.max(0, groups.length - 1) : idx;
   }
 
+  /**
+   * 5.0 Study Completion & Unified Vocab Book ("生词本"):
+   * - First choice forgot/vague -> enters 生词本 (inVocab=true), 1-day review
+   * - First choice known on initial study -> 3-day review (not in 生词本)
+   * - First choice known on LATER review -> graduates from 生词本 (inVocab=false) & steps up Ebbinghaus ladder (3->7->15->30->已掌握)
+   */
   function completeWordStudy(wordStr, firstChoiceGrade, bookId = state.activeBook) {
     const today = window.LexiConfig.getDateKey(0);
     const bState = getBookState(bookId);
@@ -310,17 +360,28 @@
 
     const rec = prev ? { ...prev } : {
       stage: 0, interval: 0, nextReview: today, lastSeen: null, wrongs: 0,
-      mistakeStreak: 0, inMistake: false, starred: false, trashed: false, learnedDate: today
+      vocabStreak: 0, inVocab: false, trashed: false, learnedDate: today
     };
 
     const ebbinghausLadder = [1, 3, 7, 15, 30];
+
     if (isFirstTimeEver) {
       rec.learnedDate = today;
-      if (firstChoiceGrade === 'known') { rec.stage = 2; rec.interval = 3; }
-      else { rec.stage = 1; rec.interval = 1; }
+      if (firstChoiceGrade === 'known') {
+        rec.stage = 2;
+        rec.interval = 3;
+        rec.inVocab = false;
+      } else {
+        rec.stage = 1;
+        rec.interval = 1;
+        rec.inVocab = true; // Enters 生词本!
+      }
       rec.nextReview = window.LexiConfig.getDateKey(rec.interval);
     } else {
       if (firstChoiceGrade === 'known') {
+        // Subsequent review chose "认识" -> graduates from 生词本!
+        rec.inVocab = false;
+        rec.vocabStreak = 0;
         const nextStage = (rec.stage || 1) + 1;
         if (nextStage > ebbinghausLadder.length) {
           rec.stage = nextStage; rec.interval = 999; rec.nextReview = null; rec.trashed = true;
@@ -329,7 +390,11 @@
           rec.nextReview = window.LexiConfig.getDateKey(rec.interval);
         }
       } else {
-        rec.stage = 1; rec.interval = 1; rec.nextReview = window.LexiConfig.getDateKey(1);
+        rec.inVocab = true;
+        rec.vocabStreak = 0;
+        rec.stage = 1;
+        rec.interval = 1;
+        rec.nextReview = window.LexiConfig.getDateKey(1);
       }
     }
 
@@ -342,6 +407,9 @@
     return rec;
   }
 
+  /**
+   * Trash icon 🗑️ ("已掌握"): permanently mastered, removed from 生词本 & reviews
+   */
   function trashWord(wordStr, bookId = state.activeBook) {
     const today = window.LexiConfig.getDateKey(0);
     const bState = getBookState(bookId);
@@ -350,7 +418,7 @@
     bState.words[wordStr] = {
       ...(prevSnapshot || {}),
       stage: 6, interval: 999, nextReview: null, lastSeen: today,
-      inMistake: false, trashed: true, learnedDate: prevSnapshot?.learnedDate || today
+      inVocab: false, trashed: true, learnedDate: prevSnapshot?.learnedDate || today
     };
 
     const plan = getTodayPlan(bookId);
@@ -372,26 +440,30 @@
     saveState();
   }
 
+  /**
+   * Quiz / Random Spot-Check / Frog Challenge Outcome:
+   * Wrong -> enters 生词本 (1-day review); Correct 2x in row -> exits 生词本
+   */
   function recordQuizOutcome(wordStr, isCorrect, bookId = state.activeBook) {
     const today = window.LexiConfig.getDateKey(0);
     const bState = getBookState(bookId);
     const rec = bState.words[wordStr] || {
       stage: 1, interval: 1, nextReview: window.LexiConfig.getDateKey(1), lastSeen: today,
-      wrongs: 0, mistakeStreak: 0, inMistake: false, starred: false, trashed: false, learnedDate: today
+      wrongs: 0, vocabStreak: 0, inVocab: false, trashed: false, learnedDate: today
     };
 
     rec.lastSeen = today;
     if (!isCorrect) {
       rec.wrongs = (rec.wrongs || 0) + 1;
-      rec.inMistake = true;
-      rec.mistakeStreak = 0;
+      rec.inVocab = true;
+      rec.vocabStreak = 0;
       rec.trashed = false;
       rec.stage = 1;
       rec.interval = 1;
       rec.nextReview = window.LexiConfig.getDateKey(1);
-    } else if (rec.inMistake) {
-      rec.mistakeStreak = (rec.mistakeStreak || 0) + 1;
-      if (rec.mistakeStreak >= 2) rec.inMistake = false;
+    } else if (rec.inVocab) {
+      rec.vocabStreak = (rec.vocabStreak || 0) + 1;
+      if (rec.vocabStreak >= 2) rec.inVocab = false;
     }
 
     bState.words[wordStr] = rec;
@@ -421,58 +493,31 @@
     return plan.quizDone;
   }
 
-  function toggleStarWord(wordStr, bookId = state.activeBook) {
+  /**
+   * Unified Star ★ === 生词本 toggle!
+   * Starring adds directly into 生词本; unstarring removes from 生词本.
+   */
+  function toggleVocabStar(wordStr, bookId = state.activeBook) {
     const bState = getBookState(bookId);
     const rec = bState.words[wordStr] || {
-      stage: 0, interval: 0, nextReview: window.LexiConfig.getDateKey(0),
-      lastSeen: null, wrongs: 0, mistakeStreak: 0, inMistake: false, starred: false, trashed: false, learnedDate: null
+      stage: 0, interval: 1, nextReview: window.LexiConfig.getDateKey(1),
+      lastSeen: null, wrongs: 0, vocabStreak: 0, inVocab: false, trashed: false, learnedDate: null
     };
-    rec.starred = !rec.starred;
+    rec.inVocab = !rec.inVocab;
+    if (rec.inVocab) {
+      rec.trashed = false;
+      rec.vocabStreak = 0;
+    }
     bState.words[wordStr] = rec;
-
-    if (rec.starred && !rec.trashed) {
-      const plan = getTodayPlan(bookId);
-      if (!plan.queue.includes(wordStr)) {
-        plan.queue.push(wordStr);
-        plan.reviewCount += 1;
-      }
-    }
     saveState();
-    return rec.starred;
+    return rec.inVocab;
   }
 
-  function addCustomWord(wordObj, queueNow = true, bookId = state.activeBook) {
-    const bState = getBookState(bookId);
-    const w = wordObj.w.trim();
-    const cleanObj = {
-      w,
-      ph: wordObj.ph.trim() || '',
-      pos: wordObj.pos.trim() || 'custom',
-      cn: wordObj.cn.trim(),
-      en: wordObj.en.trim() || `I learned the word "${w}" today.`,
-      zh: wordObj.zh.trim() || `我今天学会了单词“${w}”。`,
-      custom: true
-    };
-    bState.customWords = bState.customWords.filter(item => item.w.toLowerCase() !== w.toLowerCase());
-    bState.customWords.unshift(cleanObj);
-
-    if (queueNow) {
-      bState.words[w] = { ...(bState.words[w] || {}), starred: true, trashed: false, nextReview: window.LexiConfig.getDateKey(0) };
-      const plan = getTodayPlan(bookId);
-      if (!plan.queue.includes(w)) {
-        plan.queue.unshift(w);
-        plan.newCount += 1;
-      }
-    }
-    saveState();
-    return cleanObj;
-  }
-
-  function getMistakeWords(bookId = state.activeBook) {
+  function getVocabWords(bookId = state.activeBook) {
     const bState = getBookState(bookId);
     const list = [];
     for (const [w, rec] of Object.entries(bState.words)) {
-      if (rec.inMistake && !rec.trashed) {
+      if (rec.inVocab && !rec.trashed) {
         const obj = findWordObj(w, bookId);
         if (obj) list.push({ ...obj, rec });
       }
@@ -480,11 +525,11 @@
     return list.sort((a, b) => (b.rec.wrongs || 0) - (a.rec.wrongs || 0));
   }
 
-  function removeMistakeWord(wordStr, bookId = state.activeBook) {
+  function removeVocabWord(wordStr, bookId = state.activeBook) {
     const bState = getBookState(bookId);
     if (bState.words[wordStr]) {
-      bState.words[wordStr].inMistake = false;
-      bState.words[wordStr].mistakeStreak = 2;
+      bState.words[wordStr].inVocab = false;
+      bState.words[wordStr].vocabStreak = 0;
       saveState();
     }
   }
@@ -505,18 +550,16 @@
   function getBookMasteryStats(bookId = state.activeBook) {
     const total = window.LexiConfig.BOOKS[bookId]?.count || 1;
     const bState = getBookState(bookId);
-    let learned = 0, trashed = 0, starred = 0;
+    let learned = 0, mastered = 0, vocab = 0, reviewing = 0;
     for (const rec of Object.values(bState.words)) {
       if (rec.learnedDate || rec.trashed) learned++;
-      if (rec.trashed) trashed++;
-      if (rec.starred && !rec.trashed) starred++;
+      if (rec.trashed) mastered++;
+      else if (rec.inVocab) vocab++;
+      else if (rec.learnedDate) reviewing++;
     }
-    return { total, learned, trashed, starred, pct: Math.min(100, Math.round((learned / total) * 1000) / 10) };
+    return { total, learned, mastered, vocab, reviewing, pct: Math.min(100, Math.round((learned / total) * 1000) / 10) };
   }
 
-  /**
-   * 4.0 Frog Challenge Pool (15 words: Yesterday -> Mistakes -> Recent -> Lexicon)
-   */
   function buildFrogChallengePool(bookId = state.activeBook) {
     const yesterday = window.LexiConfig.getDateKey(-1);
     const today = window.LexiConfig.getDateKey(0);
@@ -525,16 +568,12 @@
 
     const picked = [];
     const seen = new Set();
-    const counts = { yesterday: 0, mistake: 0, recent: 0, random: 0 };
+    const counts = { yesterday: 0, vocab: 0, recent: 0, random: 0 };
 
     const pushWord = (w, bucket) => {
       if (picked.length >= 15 || seen.has(w)) return;
       const obj = findWordObj(w, bookId);
-      if (obj) {
-        seen.add(w);
-        picked.push(obj);
-        counts[bucket]++;
-      }
+      if (obj) { seen.add(w); picked.push(obj); counts[bucket]++; }
     };
 
     const yPlan = bState.dailyPlans[yesterday];
@@ -543,7 +582,7 @@
       if (!rec.trashed && (rec.learnedDate === yesterday || rec.lastSeen === yesterday)) pushWord(w, 'yesterday');
     }
 
-    getMistakeWords(bookId).forEach(item => pushWord(item.w, 'mistake'));
+    getVocabWords(bookId).forEach(item => pushWord(item.w, 'vocab'));
 
     const tPlan = bState.dailyPlans[today];
     if (tPlan && tPlan.learned) window.LexiConfig.shuffle(tPlan.learned).forEach(w => pushWord(w, 'recent'));
@@ -561,18 +600,13 @@
 
     const parts = [];
     if (counts.yesterday) parts.push(`昨日 ${counts.yesterday}`);
-    if (counts.mistake) parts.push(`错题 ${counts.mistake}`);
+    if (counts.vocab) parts.push(`生词本 ${counts.vocab}`);
     if (counts.recent) parts.push(`近期 ${counts.recent}`);
     if (counts.random) parts.push(`词库 ${counts.random}`);
 
-    return {
-      words: window.LexiConfig.shuffle(picked),
-      summary: parts.join(' · ') || '词库 15 词',
-      counts
-    };
+    return { words: window.LexiConfig.shuffle(picked), summary: parts.join(' · ') || '词库 15 词', counts };
   }
 
-  // Daily 3-attempt quota for Frog Challenge
   function getFrogRemainingAttempts() {
     const today = window.LexiConfig.getDateKey(0);
     const fc = state.frogChallenge;
@@ -636,48 +670,38 @@
     const unlocked = getUnlockedMilestones();
     const top = unlocked[unlocked.length - 1] || window.LexiConfig.MILESTONES[0];
     const maxDays = Math.max(state.frogChallenge.streak || 0, state.frogChallenge.bestStreak || 0);
-    if (maxDays >= 37) {
-      const stars = Math.floor((maxDays - 30) / 7);
-      return `${top.badge} ★${stars}`;
-    }
+    if (maxDays >= 37) return `${top.badge} ★${Math.floor((maxDays - 30) / 7)}`;
     return top.badge;
   }
 
-  // Plan A: Portable Recovery Code (Copy/Paste into WeChat/Notes for instant mobile restore)
   function exportRecoveryCode() {
     const json = JSON.stringify(state);
     const bytes = new TextEncoder().encode(json);
     let binary = '';
     bytes.forEach(b => { binary += String.fromCharCode(b); });
-    return 'LEXI4-' + btoa(binary);
+    return 'LEXI5-' + btoa(binary);
   }
 
   function importRecoveryCode(rawCode) {
     const trimmed = String(rawCode || '').trim();
-    if (!trimmed.startsWith('LEXI4-')) {
-      throw new Error('恢复码格式不正确（应以 LEXI4- 开头）');
+    if (!trimmed.startsWith('LEXI5-') && !trimmed.startsWith('LEXI4-')) {
+      throw new Error('恢复码格式不正确（应以 LEXI5- 或 LEXI4- 开头）');
     }
     const b64 = trimmed.slice(6);
     const binary = atob(b64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const json = new TextDecoder().decode(bytes);
-    importJSON(json);
+    importJSON(new TextDecoder().decode(bytes));
   }
 
-  function exportJSON() {
-    return JSON.stringify(state, null, 2);
-  }
+  function exportJSON() { return JSON.stringify(state, null, 2); }
 
   function importJSON(jsonText) {
     const parsed = JSON.parse(jsonText);
-    if (!parsed || typeof parsed !== 'object' || !parsed.books) {
-      throw new Error('备份数据格式不正确');
-    }
+    if (!parsed || typeof parsed !== 'object' || !parsed.books) throw new Error('备份数据格式不正确');
     state = { ...createEmptyState(), ...parsed, onboarded: true };
-    if (state.settings.themeMode !== 'light' && state.settings.themeMode !== 'dark') {
-      state.settings.themeMode = 'light';
-    }
+    if (state.settings.themeMode !== 'light' && state.settings.themeMode !== 'dark') state.settings.themeMode = 'light';
+    Object.values(state.books).forEach(b => migrateWordRecords(b.words));
     saveState();
   }
 
@@ -699,6 +723,7 @@
     findWordObj,
     getEffectiveGroupSize,
     getTodayPlan,
+    appendExtraGroup,
     getTodayGroups,
     getNextUnfinishedGroupIndex,
     completeWordStudy,
@@ -706,10 +731,9 @@
     restoreTrashedWord,
     recordQuizOutcome,
     completeQuizAndCheckin,
-    toggleStarWord,
-    addCustomWord,
-    getMistakeWords,
-    removeMistakeWord,
+    toggleVocabStar,
+    getVocabWords,
+    removeVocabWord,
     getCheckinStreak,
     getBookMasteryStats,
     buildFrogChallengePool,

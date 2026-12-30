@@ -1,23 +1,28 @@
 /* ==========================================================================
-   LexiLeap 2.0 Learn (In-Group Repetition + Trash + Undo) & Mixed Quiz
+   LexiLeap 5.0 Learn & Mixed Quiz Engine
+   - Strictly locked front face before grading (Active Recall)
+   - Click any grade (不认识/有印象/认识) -> Auto-flips to back + unfolds Root Card
+   - Zero noisy bottom toast messages on grading
+   - Left swipe = Next word | Right swipe = Previous word
+   - Whole Word block & Example box clickable to speak
+   - Quiz supports: daily | group | vocab (生词本) | spot (词库随机抽测)
    ========================================================================== */
 (function () {
-  // ---- LEARN GROUP SESSION STATE ----
   let activeGroupIdx = 0;
   let groupTotalWords = 0;
-  let groupBasePassed = 0;
-  let groupOriginalWords = []; // Word strings in this group (excluding trashed for quiz)
-  let sessionQueue = [];       // [{ wordObj, firstChoice, targetRepeats, remainingPasses }]
-  let undoStack = [];          // [{ item, wasCompleted, wasTrashed, prevRecSnapshot }]
-  let cardFlipped = false;
+  let groupOriginalWords = [];
+  let sessionQueue = [];     // [{ wordObj, firstChoice, targetRepeats, remainingPasses }]
+  let undoStack = [];
+  let hasGradedCurrent = false;
+  let pendingGrade = null;
 
-  // ---- QUIZ SESSION STATE ----
+  // Quiz state
   let quizItems = [];
   let quizIndex = 0;
   let quizCorrectCount = 0;
   let quizWrongWords = [];
   let quizLocked = false;
-  let quizMode = 'daily'; // 'daily' | 'group' | 'mistake'
+  let quizMode = 'daily'; // 'daily' | 'group' | 'vocab' | 'spot'
   let quizGroupIdx = null;
 
   function $(id) { return document.getElementById(id); }
@@ -26,9 +31,7 @@
     if (!sentence || !word) return sentence || '';
     const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`\\b${escaped}[a-z]*\\b`, 'ig');
-    return regex.test(sentence)
-      ? sentence.replace(regex, '<span class="cloze-blank">______</span>')
-      : sentence;
+    return regex.test(sentence) ? sentence.replace(regex, '<span class="cloze-blank">______</span>') : sentence;
   }
 
   function setCompanionFrog(targetId, mood = 'idle') {
@@ -41,20 +44,16 @@
       setTimeout(() => {
         el.style.transform = 'scale(1)';
         el.innerHTML = window.LexiFrog.renderFrogSVG({ mood: 'idle', accessory: acc, mini: true });
-      }, 650);
+      }, 620);
     }
   }
 
   /* ========================================================================
-     1. IN-GROUP REPETITIVE FLASHCARD LEARNING
-     Rules:
-     - "不认识": re-appear 2 more times (need 2x "认识" to clear)
-     - "有印象": re-appear 1 more time (need 1x "认识" to clear)
-     - "认识": decrease remaining passes by 1 (if first sight, clear immediately)
-     - Trash icon 🗑️: permanently mastered, skip forever (with 3.5s Undo toast)
+     1. LEARN GROUP SESSION
      ======================================================================== */
   function startLearnGroup(groupIdx = null) {
     const store = window.LexiStore;
+    const state = store.getState();
     const groups = store.getTodayGroups();
     if (!groups.length) {
       window.LexiApp.toast('当前词库已无可学词条');
@@ -74,24 +73,23 @@
 
     const unlearnedInGroup = group.words.filter(w => !plan.learned.includes(w));
     const listToStudy = unlearnedInGroup.length > 0 ? unlearnedInGroup : group.words;
-    groupBasePassed = unlearnedInGroup.length > 0 ? (groupTotalWords - unlearnedInGroup.length) : 0;
 
     sessionQueue = listToStudy
       .map(w => store.findWordObj(w))
       .filter(Boolean)
-      .map(wordObj => ({
-        wordObj,
-        firstChoice: null,
-        targetRepeats: 0,
-        remainingPasses: 1
-      }));
+      .map(wordObj => ({ wordObj, firstChoice: null, targetRepeats: 0, remainingPasses: 1 }));
 
     undoStack = [];
-    cardFlipped = false;
+    hasGradedCurrent = false;
+    pendingGrade = null;
 
     syncLearnToolbar();
-    syncMicWidgetUI();
     setCompanionFrog('learn-companion-frog', 'idle');
+
+    // Contextual first-time Learn Guide (shows once ever)
+    if (!state.guidesSeen?.learn) {
+      $('modal-guide-learn').classList.remove('hidden');
+    }
 
     if (!sessionQueue.length) {
       openGroupDoneModal();
@@ -104,22 +102,6 @@
     const s = window.LexiStore.getState().settings;
     $('btn-accent-toggle').textContent = s.accent === 'en-GB' ? '英音' : '美音';
     $('btn-speed-toggle').textContent = `${s.speed}x`;
-    $('btn-cloze-toggle').classList.toggle('active', Boolean(s.clozeMode));
-  }
-
-  function syncMicWidgetUI() {
-    const s = window.LexiStore.getState().settings;
-    const toggle = $('toggle-mic-scoring');
-    const controls = $('speech-controls');
-    const hint = $('speech-support-hint');
-    toggle.checked = Boolean(s.micScoring);
-
-    hint.textContent = !window.LexiSpeech.isRecognitionSupported()
-      ? '当前浏览器不支持语音识别'
-      : (s.micScoring ? '已开启' : '默认关闭，按需开启');
-
-    controls.classList.toggle('hidden', !s.micScoring);
-    $('speech-result').classList.add('hidden');
   }
 
   function renderRepeatDots(item) {
@@ -132,12 +114,47 @@
     const dots = '●'.repeat(doneCount) + '○'.repeat(Math.max(1, item.remainingPasses));
     els.forEach(el => {
       el.classList.remove('hidden');
-      el.textContent = `组内巩固 ${dots}`;
+      el.textContent = `巩固 ${dots}`;
     });
   }
 
+  function renderCleanBackMeanings(cn) {
+    const container = $('card-cn');
+    const segments = window.LexiConfig.cleanMeaningSegments(cn);
+    container.innerHTML = segments
+      .map((seg, i) => `<div class="word-cn-item">${segments.length > 1 ? `${i + 1}. ` : ''}${window.LexiConfig.escapeHtml(seg)}</div>`)
+      .join('');
+  }
+
+  function renderRootExpansion(wordObj) {
+    const card = $('root-expand-card');
+    const allWords = window.LexiStore.getAllWordsForBook();
+    const data = window.LexiRoots.findRelatedWords(wordObj.w, allWords, 4);
+    if (!data || !data.items.length) {
+      card.classList.add('hidden');
+      return;
+    }
+    $('root-expand-title').textContent = `🌱 ${data.kindLabel}`;
+    $('root-expand-badge').textContent = data.rootBadge;
+
+    const grid = $('root-items-grid');
+    grid.innerHTML = '';
+    const s = window.LexiStore.getState().settings;
+    data.items.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'root-chip-btn';
+      btn.innerHTML = `
+        <span class="root-chip-w"><span>${window.LexiConfig.escapeHtml(item.w)}</span><span style="font-size:11px;opacity:0.65;">🔊</span></span>
+        <span class="root-chip-cn">${window.LexiConfig.escapeHtml(item.cn)}</span>
+      `;
+      btn.onclick = () => window.LexiSpeech.speak(item.w, { accent: s.accent, rate: s.speed });
+      grid.appendChild(btn);
+    });
+    card.classList.remove('hidden');
+  }
+
   function renderCurrentCard() {
-    window.LexiSpeech.stopRecognition();
     const item = sessionQueue[0];
     if (!item) {
       openGroupDoneModal();
@@ -147,58 +164,51 @@
     const { wordObj } = item;
     const store = window.LexiStore;
     const state = store.getState();
-    const bState = store.getBookState();
-    const rec = bState.words[wordObj.w] || {};
+    const rec = store.getBookState().words[wordObj.w] || {};
     const isReview = Boolean(rec.learnedDate && rec.learnedDate !== window.LexiConfig.getDateKey(0));
 
-    cardFlipped = false;
+    // Reset to locked front state
+    hasGradedCurrent = false;
+    pendingGrade = null;
     $('flashcard').classList.remove('flipped');
-    $('btn-undo-prev').classList.toggle('hidden', undoStack.length === 0);
+    $('root-expand-card').classList.add('hidden'); // Anti-spoiler: hidden until graded!
+    $('mastery-bar').classList.remove('hidden');
+    $('next-word-bar').classList.add('hidden');
 
-    // Group real cleared progress
     const clearedCount = Math.max(0, groupTotalWords - sessionQueue.length);
-    $('learn-progress-pill').textContent = `第 ${activeGroupIdx + 1} 组 · ${clearedCount} / ${groupTotalWords}`;
+    $('learn-progress-pill').textContent = `${clearedCount} / ${groupTotalWords}`;
     $('learn-bar-fill').style.width = `${Math.round((clearedCount / Math.max(groupTotalWords, 1)) * 100)}%`;
 
-    // Type badge
-    const typeLabel = rec.inMistake ? '错题优先复习' : (isReview ? '记忆曲线复习' : '今日新词');
+    const typeLabel = rec.inVocab ? '生词本复习' : (isReview ? '记忆曲线复习' : '今日新词');
     [$('card-type-badge'), $('card-type-badge-back')].forEach(el => {
       el.textContent = typeLabel;
-      el.classList.toggle('is-review', isReview || Boolean(rec.inMistake));
+      el.classList.toggle('is-review', isReview || Boolean(rec.inVocab));
     });
 
     renderRepeatDots(item);
 
-    // Star button
-    const starred = Boolean(rec.starred);
+    const inVocab = Boolean(rec.inVocab);
     [$('btn-star-word'), $('btn-star-word-back')].forEach(btn => {
-      btn.textContent = starred ? '★' : '☆';
-      btn.classList.toggle('starred', starred);
+      btn.textContent = inVocab ? '★' : '☆';
+      btn.classList.toggle('starred', inVocab);
     });
 
-    // Front & back content
+    // Front
     $('card-word').textContent = wordObj.w;
     $('card-pos').textContent = wordObj.pos ? `${wordObj.pos}.` : '';
     $('card-phonetic').textContent = wordObj.ph || '';
+    $('card-en-front').textContent = wordObj.en || '暂无例句';
 
-    const cloze = state.settings.clozeMode;
-    $('card-en-front').innerHTML = cloze
-      ? maskWordInSentence(window.LexiConfig.escapeHtml(wordObj.en || ''), wordObj.w)
-      : window.LexiConfig.escapeHtml(wordObj.en || '暂无例句');
-
+    // Back (pre-populated, revealed only after clicking grade button)
     $('card-word-back').textContent = wordObj.w;
     $('card-phonetic-back').textContent = wordObj.ph || '';
     $('card-pos-back').textContent = wordObj.pos ? `${wordObj.pos}.` : '释义';
-    $('card-cn').textContent = wordObj.cn || '';
+    renderCleanBackMeanings(wordObj.cn);
     $('card-en-back').textContent = wordObj.en || '';
     $('card-zh-back').textContent = wordObj.zh || '';
 
-    $('speech-result').classList.add('hidden');
-    $('btn-mic-record').classList.remove('recording');
-    $('mic-btn-text').textContent = '点击跟读当前单词';
-
-    if (state.settings.autoSpeak) {
-      setTimeout(() => speakCurrentWord(), 160);
+    if (state.settings.autoSpeak && $('modal-guide-learn').classList.contains('hidden')) {
+      setTimeout(() => speakCurrentWord(), 150);
     }
   }
 
@@ -216,14 +226,38 @@
     window.LexiSpeech.speak(item.wordObj.en, { accent: s.accent, rate: s.speed });
   }
 
-  function toggleCardFlip() {
-    cardFlipped = !cardFlipped;
-    $('flashcard').classList.toggle('flipped', cardFlipped);
+  /**
+   * Step 1: User clicks 不认识 / 有印象 / 认识
+   * -> Auto-flip card to back to show clean meaning + Root Expansion (ZERO noisy toast!)
+   */
+  function handleGradeChoice(grade) {
+    if (hasGradedCurrent) return;
+    const current = sessionQueue[0];
+    if (!current) return;
+
+    hasGradedCurrent = true;
+    pendingGrade = grade;
+
+    // Companion mascot subtle reaction
+    setCompanionFrog('learn-companion-frog', grade === 'known' ? 'happy' : (grade === 'vague' ? 'wink' : 'sad'));
+
+    // Auto-flip to back & unfold anti-spoiler root expansion
+    $('flashcard').classList.add('flipped');
+    renderRootExpansion(current.wordObj);
+
+    // Swap bottom dock to "下一词 →"
+    $('mastery-bar').classList.add('hidden');
+    $('next-word-bar').classList.remove('hidden');
+
+    // Sync star icon preview if forgot/vague marks it for 生词本
+    if (grade !== 'known') {
+      [$('btn-star-word'), $('btn-star-word-back')].forEach(btn => {
+        btn.textContent = '★';
+        btn.classList.add('starred');
+      });
+    }
   }
 
-  /**
-   * Spaced re-insertion inside the active group queue (never immediately next when >=2 words remain)
-   */
   function reinsertInQueue(item) {
     if (sessionQueue.length <= 1) {
       sessionQueue.push(item);
@@ -233,36 +267,42 @@
     sessionQueue.splice(gap, 0, item);
   }
 
-  function handleGrade(grade) {
-    const current = sessionQueue.shift();
-    if (!current) return;
+  /**
+   * Step 2: Advance to next word (via "下一词 →" button or Left Swipe)
+   */
+  function commitAndNextWord() {
+    if (!sessionQueue.length) return;
 
+    // If user left-swipes while still on ungraded front face: gently defer word to later in group
+    if (!hasGradedCurrent) {
+      if (sessionQueue.length > 1) {
+        const skipped = sessionQueue.shift();
+        sessionQueue.push(skipped);
+        renderCurrentCard();
+      }
+      return;
+    }
+
+    const grade = pendingGrade;
+    const current = sessionQueue.shift();
     const snapshotItem = { ...current };
     const prevRec = window.LexiStore.getBookState().words[current.wordObj.w]
       ? { ...window.LexiStore.getBookState().words[current.wordObj.w] }
       : null;
 
-    if (!current.firstChoice) {
-      current.firstChoice = grade;
-    }
+    if (!current.firstChoice) current.firstChoice = grade;
 
     let clearedNow = false;
     if (grade === 'forgot') {
       current.targetRepeats = 2;
       current.remainingPasses = 2;
       reinsertInQueue(current);
-      setCompanionFrog('learn-companion-frog', 'sad');
-      window.LexiApp.toast(`「${current.wordObj.w}」稍后会再出现 2 次帮你加深印象`);
     } else if (grade === 'vague') {
       current.targetRepeats = Math.max(current.targetRepeats, 1);
       current.remainingPasses = 1;
       reinsertInQueue(current);
-      setCompanionFrog('learn-companion-frog', 'wink');
-      window.LexiApp.toast(`「${current.wordObj.w}」稍后会再出现 1 次巩固`);
     } else {
-      // 'known' ("认识")
       current.remainingPasses = Math.max(0, current.remainingPasses - 1);
-      setCompanionFrog('learn-companion-frog', 'happy');
       if (current.remainingPasses === 0) {
         clearedNow = true;
         window.LexiStore.completeWordStudy(current.wordObj.w, current.firstChoice);
@@ -271,13 +311,8 @@
       }
     }
 
-    undoStack.push({
-      item: snapshotItem,
-      wasCompleted: clearedNow,
-      wasTrashed: false,
-      prevRecSnapshot: prevRec
-    });
-    if (undoStack.length > 20) undoStack.shift();
+    undoStack.push({ item: snapshotItem, wasCompleted: clearedNow, wasTrashed: false, prevRecSnapshot: prevRec });
+    if (undoStack.length > 25) undoStack.shift();
 
     if (sessionQueue.length === 0) {
       $('learn-bar-fill').style.width = '100%';
@@ -287,26 +322,47 @@
     }
   }
 
+  /**
+   * Right Swipe = Go back to Previous Word
+   */
+  function goPreviousWord() {
+    if (!undoStack.length) {
+      window.LexiApp.toast('已经是第一个单词啦');
+      return;
+    }
+    const last = undoStack.pop();
+    const w = last.item.wordObj.w;
+
+    sessionQueue = sessionQueue.filter(x => x.wordObj.w !== w);
+
+    if (last.wasTrashed) {
+      window.LexiStore.restoreTrashedWord(w, last.prevRecSnapshot);
+    } else if (last.wasCompleted) {
+      const bState = window.LexiStore.getBookState();
+      if (last.prevRecSnapshot) bState.words[w] = last.prevRecSnapshot;
+      else delete bState.words[w];
+      const plan = window.LexiStore.getTodayPlan();
+      plan.learned = plan.learned.filter(item => item !== w);
+      window.LexiStore.saveState();
+    }
+
+    sessionQueue.unshift(last.item);
+    renderCurrentCard();
+  }
+
   function handleTrashCurrentWord() {
     const current = sessionQueue.shift();
     if (!current) return;
 
     const prevRec = window.LexiStore.trashWord(current.wordObj.w);
     const snapshotItem = { ...current };
-
-    undoStack.push({
-      item: snapshotItem,
-      wasCompleted: true,
-      wasTrashed: true,
-      prevRecSnapshot: prevRec
-    });
+    undoStack.push({ item: snapshotItem, wasCompleted: true, wasTrashed: true, prevRecSnapshot: prevRec });
 
     setCompanionFrog('learn-companion-frog', 'happy');
-    window.LexiApp.toast(`已斩词「${current.wordObj.w}」，不再重复出现`, {
+    window.LexiApp.toast(`已标记「${current.wordObj.w}」为已掌握`, {
       actionText: '撤销',
       onAction: () => {
         window.LexiStore.restoreTrashedWord(snapshotItem.wordObj.w, prevRec);
-        // Remove from undoStack if top matches
         if (undoStack.length && undoStack[undoStack.length - 1].item.wordObj.w === snapshotItem.wordObj.w) {
           undoStack.pop();
         }
@@ -325,32 +381,8 @@
     }
   }
 
-  function handleUndoPrevWord() {
-    if (!undoStack.length) return;
-    const last = undoStack.pop();
-    const w = last.item.wordObj.w;
-
-    // Remove any re-inserted duplicate of this word from sessionQueue
-    sessionQueue = sessionQueue.filter(x => x.wordObj.w !== w);
-
-    if (last.wasTrashed) {
-      window.LexiStore.restoreTrashedWord(w, last.prevRecSnapshot);
-    } else if (last.wasCompleted) {
-      const bState = window.LexiStore.getBookState();
-      if (last.prevRecSnapshot) bState.words[w] = last.prevRecSnapshot;
-      else delete bState.words[w];
-      const plan = window.LexiStore.getTodayPlan();
-      plan.learned = plan.learned.filter(item => item !== w);
-      window.LexiStore.saveState();
-    }
-
-    sessionQueue.unshift(last.item);
-    renderCurrentCard();
-    window.LexiApp.toast(`已回到上一个单词「${w}」`);
-  }
-
   /* ========================================================================
-     2. GROUP COMPLETION CHECKPOINT MODAL (Optimized Copy & Free Quiz Choice)
+     2. GROUP COMPLETION MODAL (Supports Unlimited "再来一组"!)
      ======================================================================== */
   function openGroupDoneModal() {
     const store = window.LexiStore;
@@ -370,17 +402,15 @@
 
     const primaryBtn = $('btn-gd-primary');
     const secondaryBtn = $('btn-gd-secondary');
-
-    // Filter out trashed words for group quiz
     const bState = store.getBookState();
     const testableGroupWords = groupOriginalWords.filter(w => !bState.words[w]?.trashed);
 
     if (remainingToday > 0) {
       const nextIdx = store.getNextUnfinishedGroupIndex();
-      const nextGroupSize = groups[nextIdx] ? groups[nextIdx].words.length : store.getEffectiveGroupSize();
+      const nextSize = groups[nextIdx] ? groups[nextIdx].words.length : store.getEffectiveGroupSize();
 
-      $('group-done-title').textContent = `第 ${activeGroupIdx + 1} 组 ${groupTotalWords} 个词搞定啦！`;
-      $('group-done-desc').innerHTML = `这组单词已经稳稳收进荷塘！今天还剩 <strong>${remainingToday}</strong> 个词待背，歇一口气还是趁热继续？`;
+      $('group-done-title').textContent = `第 ${activeGroupIdx + 1} 组搞定啦！`;
+      $('group-done-desc').innerHTML = `今天还剩 <strong>${remainingToday}</strong> 个词待背，歇一口气还是趁热继续？`;
 
       const preferGroupQuiz = state.settings.quizMode === 'group';
       secondaryBtn.classList.remove('hidden');
@@ -392,13 +422,13 @@
           window.LexiApp.navigate('quiz');
           startQuizSession('group', { groupIdx: activeGroupIdx, words: testableGroupWords });
         };
-        secondaryBtn.textContent = `继续第 ${nextIdx + 1} 组（${nextGroupSize} 词）`;
+        secondaryBtn.textContent = `继续下一组（${nextSize} 词）`;
         secondaryBtn.onclick = () => {
           $('modal-group-done').classList.add('hidden');
           startLearnGroup(nextIdx);
         };
       } else {
-        primaryBtn.textContent = `继续第 ${nextIdx + 1} 组（${nextGroupSize} 词）`;
+        primaryBtn.textContent = `继续下一组（${nextSize} 词）`;
         primaryBtn.onclick = () => {
           $('modal-group-done').classList.add('hidden');
           startLearnGroup(nextIdx);
@@ -415,30 +445,40 @@
         }
       }
     } else {
-      $('group-done-title').textContent = `🎉 今日 ${totalToday} 个词全部过关！`;
-      $('group-done-desc').textContent = '太稳了！所有分组都已选到认识并完成巩固，去做一次混合小测就能点亮今日打卡并导出高清战绩卡。';
+      $('group-done-title').textContent = `🎉 已完成今日目标（${totalToday} 词）！`;
+      $('group-done-desc').textContent = plan.quizDone
+        ? '精力充沛的话，可以继续点「再来一组」无限加餐背新词！'
+        : '所有分组已过关，完成小测即可点亮今日打卡；之后还能继续「再来一组」无限背词。';
 
-      primaryBtn.textContent = '✍️ 立即开始混合小测';
-      primaryBtn.onclick = () => {
-        $('modal-group-done').classList.add('hidden');
-        window.LexiApp.navigate('quiz');
-        if (state.settings.quizMode === 'group' && testableGroupWords.length > 0 && groups.length > 1) {
-          startQuizSession('group', { groupIdx: activeGroupIdx, words: testableGroupWords });
-        } else {
-          startQuizSession('daily');
-        }
-      };
-
-      if (groups.length > 1) {
-        secondaryBtn.classList.remove('hidden');
-        secondaryBtn.textContent = '做今日全量综合小测';
-        secondaryBtn.onclick = () => {
+      if (!plan.quizDone) {
+        primaryBtn.textContent = '✍️ 立即开始混合小测';
+        primaryBtn.onclick = () => {
           $('modal-group-done').classList.add('hidden');
           window.LexiApp.navigate('quiz');
-          startQuizSession('daily');
+          if (state.settings.quizMode === 'group' && testableGroupWords.length > 0 && groups.length > 1) {
+            startQuizSession('group', { groupIdx: activeGroupIdx, words: testableGroupWords });
+          } else {
+            startQuizSession('daily');
+          }
+        };
+        secondaryBtn.classList.remove('hidden');
+        secondaryBtn.textContent = `➕ 再来一组（+${store.getEffectiveGroupSize()} 词）`;
+        secondaryBtn.onclick = () => {
+          $('modal-group-done').classList.add('hidden');
+          window.LexiApp.startExtraGroup();
         };
       } else {
-        secondaryBtn.classList.add('hidden');
+        primaryBtn.textContent = `➕ 再来一组（+${store.getEffectiveGroupSize()} 词）`;
+        primaryBtn.onclick = () => {
+          $('modal-group-done').classList.add('hidden');
+          window.LexiApp.startExtraGroup();
+        };
+        secondaryBtn.classList.remove('hidden');
+        secondaryBtn.textContent = '🎨 生成今日战绩卡';
+        secondaryBtn.onclick = () => {
+          $('modal-group-done').classList.add('hidden');
+          window.LexiPoster.openPosterModal();
+        };
       }
     }
 
@@ -447,7 +487,7 @@
   }
 
   /* ========================================================================
-     3. DAILY / GROUP / MISTAKE MIXED QUIZ
+     3. MIXED QUIZ (daily | group | vocab | spot)
      ======================================================================== */
   function startQuizSession(mode = 'daily', opts = {}) {
     const store = window.LexiStore;
@@ -457,31 +497,26 @@
     quizGroupIdx = typeof opts.groupIdx === 'number' ? opts.groupIdx : null;
 
     let sourceObjs = [];
-    if (mode === 'mistake') {
-      sourceObjs = store.getMistakeWords();
+    if (mode === 'vocab') {
+      sourceObjs = store.getVocabWords();
+    } else if (mode === 'spot') {
+      const all = store.getAllWordsForBook().filter(x => !bState.words[x.w]?.trashed);
+      sourceObjs = window.LexiConfig.shuffle(all).slice(0, 10);
     } else if (mode === 'group' && Array.isArray(opts.words)) {
-      sourceObjs = opts.words
-        .filter(w => !bState.words[w]?.trashed)
-        .map(w => store.findWordObj(w))
-        .filter(Boolean);
+      sourceObjs = opts.words.filter(w => !bState.words[w]?.trashed).map(w => store.findWordObj(w)).filter(Boolean);
     } else {
       const plan = store.getTodayPlan();
-      const targetWords = (plan.learned.length > 0 ? plan.learned : plan.queue)
-        .filter(w => !bState.words[w]?.trashed);
+      const targetWords = (plan.learned.length > 0 ? plan.learned : plan.queue).filter(w => !bState.words[w]?.trashed);
       sourceObjs = targetWords.map(w => store.findWordObj(w)).filter(Boolean);
     }
 
     if (!sourceObjs.length) {
-      window.LexiApp.toast(mode === 'mistake' ? '错题本目前是空的，太棒了！' : '本组词均已彻底斩词，已直接完成打卡！');
-      if (mode !== 'mistake') {
-        store.completeQuizAndCheckin({ mode, groupIdx: quizGroupIdx, accuracy: 100, wrongWords: [], totalTested: 0 });
-      }
+      window.LexiApp.toast(mode === 'vocab' ? '生词本目前为空！' : '无可测验词条');
       window.LexiApp.navigate('home');
       return;
     }
 
-    const cap = mode === 'group' ? 20 : 20;
-    const shuffled = window.LexiConfig.shuffle(sourceObjs).slice(0, cap);
+    const shuffled = window.LexiConfig.shuffle(sourceObjs).slice(0, 20);
     const includeSpell = state.settings.includeSpelling;
     $('toggle-quiz-spell').checked = includeSpell;
 
@@ -511,11 +546,8 @@
     let guard = 0;
     while (res.length < count && guard < 120 && all.length > count) {
       guard++;
-      const candidate = all[Math.floor(Math.random() * all.length)];
-      if (candidate && !used.has(candidate.w) && candidate.cn) {
-        used.add(candidate.w);
-        res.push(candidate);
-      }
+      const cand = all[Math.floor(Math.random() * all.length)];
+      if (cand && !used.has(cand.w) && cand.cn) { used.add(cand.w); res.push(cand); }
     }
     return res;
   }
@@ -537,23 +569,20 @@
     const spellWrap = $('quiz-spell-wrap');
     optionsEl.innerHTML = '';
 
-    const typeLabels = { en2cn: '看英选汉', audio: '听音辨义', cloze: '例句挖空选词', spell: '释义拼写回想' };
-    $('quiz-type-badge').textContent = typeLabels[qType] || '混合小测';
+    const typeLabels = { en2cn: '看英选汉', audio: '听音辨义', cloze: '例句填空选词', spell: '释义拼写回想' };
+    $('quiz-type-badge').textContent = quizMode === 'spot' ? `随机抽测 · ${typeLabels[qType]}` : typeLabels[qType];
 
     if (qType === 'spell') {
       optionsEl.classList.add('hidden');
       spellWrap.classList.remove('hidden');
       const hintMask = wordObj.w[0] + ' _ '.repeat(Math.max(1, wordObj.w.length - 1));
       promptEl.innerHTML = `
-        <div class="quiz-sentence">${window.LexiConfig.escapeHtml(wordObj.cn)}</div>
+        <div class="quiz-sentence">${window.LexiConfig.escapeHtml(window.LexiConfig.formatCleanMeaning(wordObj.cn))}</div>
         <div class="quiz-sub-hint">${window.LexiConfig.escapeHtml(wordObj.pos ? wordObj.pos + '.' : '')} ${window.LexiConfig.escapeHtml(wordObj.ph || '')} · 提示：<strong>${hintMask}</strong></div>
       `;
       const input = $('quiz-spell-input');
       input.value = '';
-      setTimeout(() => {
-        input.focus();
-        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 80);
+      setTimeout(() => { input.focus(); input.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
       return;
     }
 
@@ -573,7 +602,7 @@
     } else if (qType === 'audio') {
       promptEl.innerHTML = `
         <button type="button" class="quiz-audio-big" id="btn-quiz-audio-play" title="点击重听">🔊</button>
-        <div class="quiz-sub-hint">点击上方喇叭听发音，选出正确中文释义</div>
+        <div class="quiz-sub-hint">点击喇叭听发音，选出正确释义</div>
       `;
       $('btn-quiz-audio-play').onclick = () => window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
       window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
@@ -590,7 +619,9 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'quiz-opt-btn';
-      const label = qType === 'cloze' ? `${choice.w}  ${choice.ph ? choice.ph : ''}` : choice.cn;
+      const label = qType === 'cloze'
+        ? `${choice.w}  ${choice.ph || ''}`
+        : window.LexiConfig.formatCleanMeaning(choice.cn);
       btn.innerHTML = `<span class="quiz-opt-key">${keys[idx]}</span><span>${window.LexiConfig.escapeHtml(label)}</span>`;
       btn.dataset.word = choice.w;
       btn.onclick = () => handleQuizChoice(choice.w === wordObj.w, btn, wordObj);
@@ -601,7 +632,6 @@
   function handleQuizChoice(isCorrect, clickedBtn, wordObj) {
     if (quizLocked) return;
     quizLocked = true;
-
     Array.from($('quiz-options').querySelectorAll('.quiz-opt-btn')).forEach(b => {
       b.disabled = true;
       if (b.dataset.word === wordObj.w) b.classList.add('correct');
@@ -615,16 +645,16 @@
       quizCorrectCount++;
       setCompanionFrog('quiz-companion-frog', 'happy');
       fb.classList.add('ok');
-      fb.textContent = `✓ 回答正确！${wordObj.w}：${wordObj.cn}`;
+      fb.textContent = `✓ ${wordObj.w}：${window.LexiConfig.formatCleanMeaning(wordObj.cn)}`;
     } else {
       if (clickedBtn) clickedBtn.classList.add('wrong');
       quizWrongWords.push(wordObj);
       setCompanionFrog('quiz-companion-frog', 'sad');
       fb.classList.add('bad');
-      fb.textContent = `✕ 正确答案：${wordObj.w}（${wordObj.cn}）· 已收入错题本，明日优先复习`;
+      fb.textContent = `✕ 答案：${wordObj.w}（${window.LexiConfig.formatCleanMeaning(wordObj.cn)}）· 已收入生词本`;
     }
 
-    setTimeout(() => { quizIndex++; renderQuizQuestion(); }, isCorrect ? 650 : 1320);
+    setTimeout(() => { quizIndex++; renderQuizQuestion(); }, isCorrect ? 620 : 1280);
   }
 
   function handleSpellSubmit() {
@@ -644,15 +674,15 @@
       quizCorrectCount++;
       setCompanionFrog('quiz-companion-frog', 'happy');
       fb.classList.add('ok');
-      fb.textContent = `✓ 拼写完全正确！${item.wordObj.w}`;
+      fb.textContent = `✓ 拼写正确：${item.wordObj.w}`;
     } else {
       quizWrongWords.push(item.wordObj);
       setCompanionFrog('quiz-companion-frog', 'sad');
       fb.classList.add('bad');
-      fb.textContent = `✕ 正确拼写是「${item.wordObj.w}」· 已收入错题本，明日优先复习`;
+      fb.textContent = `✕ 正确拼写：${item.wordObj.w} · 已收入生词本`;
     }
 
-    setTimeout(() => { quizIndex++; renderQuizQuestion(); }, isCorrect ? 700 : 1350);
+    setTimeout(() => { quizIndex++; renderQuizQuestion(); }, isCorrect ? 680 : 1320);
   }
 
   function finishQuiz() {
@@ -665,45 +695,47 @@
     const acc = Math.round((quizCorrectCount / total) * 100);
     const wrongNames = quizWrongWords.map(x => x.w);
 
-    const checkedInToday = quizMode === 'mistake'
-      ? false
-      : store.completeQuizAndCheckin({ mode: quizMode, groupIdx: quizGroupIdx, accuracy: acc, wrongWords: wrongNames, totalTested: total });
+    const isCheckinMode = quizMode === 'daily' || quizMode === 'group';
+    const checkedInToday = isCheckinMode
+      ? store.completeQuizAndCheckin({ mode: quizMode, groupIdx: quizGroupIdx, accuracy: acc, wrongWords: wrongNames, totalTested: total })
+      : false;
 
     const plan = store.getTodayPlan();
     const remainingToday = Math.max(0, plan.queue.length - plan.learned.length);
 
-    if (quizMode === 'mistake') {
-      $('quiz-result-title').textContent = '📌 错题突击测完成！';
-      $('quiz-result-desc').textContent = '错题连续答对 2 次将自动移出错题本，继续保持！';
+    if (quizMode === 'vocab') {
+      $('quiz-result-title').textContent = '⭐ 生词快测完成！';
+      $('quiz-result-desc').textContent = '在后续复习中选「认识」或连续答对即可从生词本移出。';
+    } else if (quizMode === 'spot') {
+      $('quiz-result-title').textContent = '🎲 词库随机抽测完成！';
+      $('quiz-result-desc').textContent = '答错的生词已自动为你收入生词本。';
     } else if (checkedInToday) {
       $('quiz-result-title').textContent = '🎉 今日打卡已点亮！';
-      $('quiz-result-desc').textContent = '今天所有分组学习与小测都已圆满完成，去生成你的专属高清战绩卡吧！';
+      $('quiz-result-desc').textContent = '已完成今日目标，可以导出高清战绩卡，或继续「再来一组」加餐背词！';
     } else {
       $('quiz-result-title').textContent = `✅ 第 ${(quizGroupIdx ?? 0) + 1} 组快测完成！`;
-      $('quiz-result-desc').textContent = `今天还剩 ${remainingToday} 个词待背，全部背完并测完后即可点亮今日打卡。`;
+      $('quiz-result-desc').textContent = `今天还剩 ${remainingToday} 个词待背。`;
     }
 
     const nextGroupBtn = $('btn-quiz-next-group');
     const posterBtn = $('btn-open-poster-after-quiz');
+    const extraBtn = $('btn-go-extra-after-quiz');
+
     if (remainingToday > 0 && quizMode === 'group') {
       const nextIdx = store.getNextUnfinishedGroupIndex();
       nextGroupBtn.classList.remove('hidden');
-      nextGroupBtn.textContent = `继续背第 ${nextIdx + 1} 组（剩 ${remainingToday} 词）`;
-      nextGroupBtn.onclick = () => {
-        window.LexiApp.navigate('learn');
-        startLearnGroup(nextIdx);
-      };
+      nextGroupBtn.textContent = `继续第 ${nextIdx + 1} 组（剩 ${remainingToday} 词）`;
+      nextGroupBtn.onclick = () => { window.LexiApp.navigate('learn'); startLearnGroup(nextIdx); };
       posterBtn.classList.add('hidden');
+      extraBtn.classList.add('hidden');
     } else {
       nextGroupBtn.classList.add('hidden');
-      posterBtn.classList.remove('hidden');
+      posterBtn.classList.toggle('hidden', !isCheckinMode);
+      extraBtn.classList.toggle('hidden', !isCheckinMode);
     }
 
     const accSvg = store.getState().frogChallenge.equippedAccessory || 'none';
-    $('quiz-result-frog').innerHTML = window.LexiFrog.renderFrogSVG({
-      mood: acc >= 70 ? 'happy' : 'wink',
-      accessory: accSvg
-    });
+    $('quiz-result-frog').innerHTML = window.LexiFrog.renderFrogSVG({ mood: acc >= 70 ? 'happy' : 'wink', accessory: accSvg });
 
     $('res-acc').textContent = `${acc}%`;
     $('res-count').textContent = String(total);
@@ -712,7 +744,7 @@
     const weakEl = $('result-weak-list');
     if (quizWrongWords.length > 0) {
       weakEl.classList.remove('hidden');
-      weakEl.innerHTML = `<strong>本次错题（已加入错题本 · 明日优先复习）：</strong><br>` +
+      weakEl.innerHTML = `<strong>本次收入生词本：</strong><br>` +
         quizWrongWords.map(w => `• <strong>${window.LexiConfig.escapeHtml(w.w)}</strong>：${window.LexiConfig.escapeHtml(window.LexiConfig.shortenMeaning(w.cn))}`).join('<br>');
     } else {
       weakEl.classList.add('hidden');
@@ -722,38 +754,80 @@
   }
 
   /* ========================================================================
-     4. EVENT BINDINGS & KEYBOARD FLOW
+     4. TOUCH SWIPE GESTURES (Left = Next, Right = Prev) & CLICK-TO-SPEAK
      ======================================================================== */
+  function bindSwipeGestures() {
+    const area = $('learn-card-area');
+    const card = $('flashcard');
+    let startX = 0, startY = 0, deltaX = 0, tracking = false;
+
+    area.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      deltaX = 0;
+      tracking = true;
+    }, { passive: true });
+
+    area.addEventListener('touchmove', (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(deltaX) < 12) {
+        tracking = false;
+        return;
+      }
+      deltaX = dx;
+      const clamped = Math.max(-68, Math.min(68, dx * 0.45));
+      const baseRot = hasGradedCurrent ? 'rotateY(180deg)' : '';
+      card.style.transition = 'none';
+      card.style.transform = `${baseRot} translateX(${hasGradedCurrent ? -clamped : clamped}px)`;
+    }, { passive: true });
+
+    area.addEventListener('touchend', () => {
+      if (!tracking) return;
+      tracking = false;
+      card.style.transition = '';
+      card.style.transform = '';
+
+      if (deltaX < -52) {
+        // Left swipe -> Next word
+        commitAndNextWord();
+      } else if (deltaX > 52) {
+        // Right swipe -> Previous word
+        goPreviousWord();
+      }
+    });
+  }
+
   function bindLearnEvents() {
-    $('flashcard').addEventListener('click', (e) => {
-      if (e.target.closest('button, label, input')) return;
-      toggleCardFlip();
+    bindSwipeGestures();
+
+    // Expanded Click-to-Speak Zones (Whole Word block & Whole Example box)
+    [$('btn-play-word-front'), $('btn-play-word-back'), $('hit-word-front'), $('hit-word-back')].forEach(el => {
+      el.addEventListener('click', (e) => { e.stopPropagation(); speakCurrentWord(); });
+    });
+    [$('hit-sent-front'), $('hit-sent-back')].forEach(el => {
+      el.addEventListener('click', (e) => { e.stopPropagation(); speakCurrentSentence(); });
     });
 
-    [$('btn-play-word-front'), $('btn-play-word-back')].forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); speakCurrentWord(); });
-    });
-    [$('btn-play-sent-front'), $('btn-play-sent-back')].forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); speakCurrentSentence(); });
-    });
     [$('btn-trash-word-front'), $('btn-trash-word-back')].forEach(btn => {
       btn.addEventListener('click', (e) => { e.stopPropagation(); handleTrashCurrentWord(); });
     });
+
     [$('btn-star-word'), $('btn-star-word-back')].forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const item = sessionQueue[0];
         if (!item) return;
-        const starred = window.LexiStore.toggleStarWord(item.wordObj.w);
+        const inVocab = window.LexiStore.toggleVocabStar(item.wordObj.w);
         [$('btn-star-word'), $('btn-star-word-back')].forEach(b => {
-          b.textContent = starred ? '★' : '☆';
-          b.classList.toggle('starred', starred);
+          b.textContent = inVocab ? '★' : '☆';
+          b.classList.toggle('starred', inVocab);
         });
-        window.LexiApp.toast(starred ? `已将「${item.wordObj.w}」加入优先复习队列` : '已取消星标');
+        window.LexiApp.toast(inVocab ? `已将「${item.wordObj.w}」加入生词本` : `已从生词本移除「${item.wordObj.w}」`);
       });
     });
-
-    $('btn-undo-prev').addEventListener('click', handleUndoPrevWord);
 
     $('btn-accent-toggle').addEventListener('click', () => {
       const s = window.LexiStore.getState().settings;
@@ -771,98 +845,53 @@
       speakCurrentWord();
     });
 
-    $('btn-cloze-toggle').addEventListener('click', () => {
-      const s = window.LexiStore.getState().settings;
-      s.clozeMode = !s.clozeMode;
-      window.LexiStore.saveState();
-      syncLearnToolbar();
-      renderCurrentCard();
-    });
-
-    $('toggle-mic-scoring').addEventListener('change', (e) => {
-      window.LexiStore.getState().settings.micScoring = e.target.checked;
-      window.LexiStore.saveState();
-      syncMicWidgetUI();
-    });
-
-    $('btn-mic-record').addEventListener('click', (e) => {
-      e.stopPropagation();
-      const item = sessionQueue[0];
-      if (!item) return;
-      const s = window.LexiStore.getState().settings;
-      const btn = $('btn-mic-record');
-      const txt = $('mic-btn-text');
-      const resBox = $('speech-result');
-
-      if (btn.classList.contains('recording')) {
-        window.LexiSpeech.stopRecognition();
-        btn.classList.remove('recording');
-        txt.textContent = '点击跟读当前单词';
-        return;
-      }
-
-      window.LexiSpeech.startFollowRead(item.wordObj.w, {
-        accent: s.accent,
-        onStart: () => {
-          btn.classList.add('recording');
-          txt.textContent = '正在聆听，请清晰朗读...';
-          resBox.classList.add('hidden');
-        },
-        onResult: ({ score, heard }) => {
-          btn.classList.remove('recording');
-          txt.textContent = '再读一次';
-          resBox.classList.remove('hidden');
-          const badge = $('speech-score-badge');
-          badge.textContent = `${score} 分`;
-          badge.style.background = score >= 80 ? 'var(--success-soft)' : 'rgba(245,158,11,0.16)';
-          badge.style.color = score >= 80 ? 'var(--success)' : 'var(--review-color)';
-          const comment = score >= 90 ? '发音非常地道！' : (score >= 75 ? '准确度不错，继续保持' : '再听一遍标准音试试');
-          $('speech-feedback').textContent = `识别到 “${heard}” · ${comment}`;
-        },
-        onError: (msg) => {
-          btn.classList.remove('recording');
-          txt.textContent = '点击跟读当前单词';
-          window.LexiApp.toast(msg);
-        },
-        onEnd: () => {
-          btn.classList.remove('recording');
-          if (txt.textContent.includes('正在聆听')) txt.textContent = '点击跟读当前单词';
-        }
-      });
-    });
-
+    // Mastery buttons (Auto-flip to back!)
     document.querySelectorAll('.mastery-btn').forEach(btn => {
-      btn.addEventListener('click', () => handleGrade(btn.dataset.grade));
+      btn.addEventListener('click', () => handleGradeChoice(btn.dataset.grade));
     });
+
+    $('btn-next-word').addEventListener('click', commitAndNextWord);
 
     $('btn-gd-home').addEventListener('click', () => {
       $('modal-group-done').classList.add('hidden');
       window.LexiApp.navigate('home');
     });
 
+    // First-time learn guide dismiss
+    $('btn-dismiss-guide-learn').addEventListener('click', () => {
+      window.LexiStore.getState().guidesSeen.learn = true;
+      window.LexiStore.saveState();
+      $('modal-guide-learn').classList.add('hidden');
+      if (window.LexiStore.getState().settings.autoSpeak) speakCurrentWord();
+    });
+
     // Quiz bindings
     $('toggle-quiz-spell').addEventListener('change', (e) => {
       window.LexiStore.getState().settings.includeSpelling = e.target.checked;
       window.LexiStore.saveState();
-      window.LexiApp.toast('设置已保存，将在下次小测生效');
     });
     $('btn-spell-submit').addEventListener('click', handleSpellSubmit);
-    $('quiz-spell-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') handleSpellSubmit();
-    });
+    $('quiz-spell-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') handleSpellSubmit(); });
     $('btn-open-poster-after-quiz').addEventListener('click', () => window.LexiPoster.openPosterModal());
-    $('btn-go-frog-after-quiz').addEventListener('click', () => window.LexiApp.navigate('frog'));
+    $('btn-go-extra-after-quiz').addEventListener('click', () => window.LexiApp.startExtraGroup());
 
     // PC Keyboard Flow
     document.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (!$('view-learn').classList.contains('active')) return;
       if (!$('modal-group-done').classList.contains('hidden')) return;
+      if (!$('modal-guide-learn').classList.contains('hidden')) return;
 
-      if (e.code === 'Space') { e.preventDefault(); toggleCardFlip(); }
-      else if (e.key === '1') handleGrade('forgot');
-      else if (e.key === '2') handleGrade('vague');
-      else if (e.key === '3') handleGrade('known');
+      if (!hasGradedCurrent) {
+        if (e.key === '1') handleGradeChoice('forgot');
+        else if (e.key === '2') handleGradeChoice('vague');
+        else if (e.key === '3') handleGradeChoice('known');
+      } else {
+        if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); commitAndNextWord(); }
+      }
+
+      if (e.key === 'ArrowRight') commitAndNextWord();
+      else if (e.key === 'ArrowLeft') goPreviousWord();
       else if (e.key.toLowerCase() === 'r') speakCurrentWord();
     });
   }

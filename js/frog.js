@@ -10,7 +10,7 @@
     '连跳 7 天戴上学士帽 🎓',
     '每天 3 次荷塘挑战等你来！',
     '每词认识过关，记得更牢！',
-    '太简单的词点 🗑️ 一键斩掉'
+    '太简单的词点 🗑️ 标记已掌握'
   ];
 
   function renderFrogSVG({ mood = 'idle', accessory = 'none', mini = false } = {}) {

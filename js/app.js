@@ -1,9 +1,9 @@
 /* ==========================================================================
-   LexiLeap 4.0 Main Application Controller
+   LexiLeap 5.0 Main Application Controller
    ========================================================================== */
 (function () {
   let currentView = 'home';
-  let browseFilter = 'all';
+  let browseFilter = 'all'; // all | vocab | reviewing | mastered
   let browseQuery = '';
   let browseLimit = 60;
   let deferredInstallPrompt = null;
@@ -41,33 +41,31 @@
   }
 
   /* ========================================================================
-     APPEARANCE (Clean 2-Mode: Day / Night)
+     APPEARANCE (Day / Night)
      ======================================================================== */
   function applyTheme() {
     const mode = window.LexiStore.getState().settings.themeMode === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', mode);
-
     const metaTheme = $('meta-theme-color');
     if (metaTheme) metaTheme.setAttribute('content', mode === 'dark' ? '#0b1319' : '#10b981');
-
     document.querySelectorAll('.theme-opt').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.themeMode === mode);
     });
   }
 
   /* ========================================================================
-     NAVIGATION & MOBILE SINGLE-SCREEN LOCK
+     NAVIGATION & VIEWPORT LOCKS
      ======================================================================== */
   function syncViewportLocks() {
-    const lockMobileHome = currentView === 'home' && isMobileViewport();
-    document.body.classList.toggle('mobile-home-locked', lockMobileHome);
+    const mobile = isMobileViewport();
+    document.body.classList.toggle('mobile-home-locked', currentView === 'home' && mobile);
+    document.body.classList.toggle('learn-fullscreen', currentView === 'learn' && mobile);
   }
 
   function navigate(viewName) {
     if (currentView === 'frog' && viewName !== 'frog') {
       window.LexiFrogGame.stopGame();
     }
-    window.LexiSpeech.stopRecognition();
     currentView = viewName;
 
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -86,13 +84,24 @@
 
     if (viewName === 'home') refreshHome();
     else if (viewName === 'today') renderTodayList();
-    else if (viewName === 'mistakes') renderMistakesList();
+    else if (viewName === 'vocab') renderVocabList();
     else if (viewName === 'browse') renderBrowseList(true);
     else if (viewName === 'frog') window.LexiFrogGame.renderLobby();
   }
 
+  function startExtraGroup() {
+    const res = window.LexiStore.appendExtraGroup();
+    if (res.addedCount <= 0) {
+      toast('当前词库已全部学完，太厉害了！🎉');
+      return;
+    }
+    toast(`已追加一组 ${res.addedCount} 个新词，继续加油！`);
+    navigate('learn');
+    window.LexiLearn.startLearnGroup(res.newGroupIdx);
+  }
+
   /* ========================================================================
-     LEXICON LOADING & BOOK SWITCHER
+     LEXICON LOADING
      ======================================================================== */
   async function loadActiveBook(bookId) {
     const store = window.LexiStore;
@@ -183,7 +192,7 @@
   }
 
   /* ========================================================================
-     HOME RENDERING
+     HOME RENDERING (5.0 Unlimited Goal + "已完成今日目标" + "再来一组")
      ======================================================================== */
   function refreshHome() {
     const store = window.LexiStore;
@@ -195,10 +204,9 @@
     const stats = store.getBookMasteryStats(bookId);
     const studyDays = store.getBookStudyDays(bookId);
     const streak = store.getCheckinStreak();
-    const mistakes = store.getMistakeWords(bookId);
+    const vocabList = store.getVocabWords(bookId);
     const fc = state.frogChallenge;
 
-    // Header
     $('current-book-name').textContent = bookMeta.shortName;
     $('current-day-tag').textContent = `第 ${studyDays} 天`;
     $('streak-count').textContent = String(streak);
@@ -208,28 +216,34 @@
       mini: true
     });
 
-    // Mission Card
-    $('hero-book-title').textContent = bookMeta.name;
     $('hero-day-pill').textContent = `第 ${studyDays} 天`;
-    $('hero-mastery-pill').textContent = `已学 ${stats.pct}%`;
 
     const totalToday = plan.queue.length;
     const doneToday = plan.learned.length;
     const remaining = Math.max(0, totalToday - doneToday);
 
+    // Headline & 4-State Primary CTA (including "已完成今日目标" -> "再来一组")
+    const ctaBtn = $('btn-start-learn');
+    const posterHomeBtn = $('btn-open-poster-home');
+
     if (remaining > 0) {
       $('hero-headline').innerHTML = `今日还剩 <span class="accent-num">${remaining}</span> 个词待背`;
-    } else if (!plan.quizDone) {
-      $('hero-headline').innerHTML = `今日 <span class="accent-num">${totalToday}</span> 词已学完`;
+      ctaBtn.textContent = doneToday > 0 ? '继续学习' : '开始学习';
+      posterHomeBtn.classList.toggle('hidden', !plan.quizDone);
+    } else if (!plan.quizDone && totalToday > 0) {
+      $('hero-headline').innerHTML = `已完成今日目标 <span class="accent-num">✓</span>`;
+      ctaBtn.textContent = '开始小测';
+      posterHomeBtn.classList.add('hidden');
     } else {
-      $('hero-headline').innerHTML = `今日打卡已完成 <span class="accent-num">✓</span>`;
+      $('hero-headline').innerHTML = `已完成今日目标 <span class="accent-num">✓</span>`;
+      ctaBtn.textContent = '再来一组';
+      posterHomeBtn.classList.remove('hidden');
     }
 
     $('hero-new-count').textContent = String(plan.newCount);
     $('hero-review-count').textContent = String(plan.reviewCount);
     $('hero-group-rule').textContent = `${store.getEffectiveGroupSize()} 词/组`;
 
-    // Horizontal Progress Bar
     const nextUnfinished = store.getNextUnfinishedGroupIndex(bookId);
     const pctToday = totalToday ? Math.min(100, Math.round((doneToday / totalToday) * 100)) : 0;
     $('hero-progress-ratio').textContent = `${doneToday} / ${totalToday} 词`;
@@ -251,39 +265,22 @@
       }
     }
 
-    // 4-State Concise Primary CTA
-    const ctaBtn = $('btn-start-learn');
-    const posterHomeBtn = $('btn-open-poster-home');
-    if (plan.quizDone) {
-      ctaBtn.textContent = '复习巩固';
-      posterHomeBtn.classList.remove('hidden');
-    } else if (remaining === 0 && totalToday > 0) {
-      ctaBtn.textContent = '开始小测';
-      posterHomeBtn.classList.add('hidden');
-    } else if (doneToday > 0) {
-      ctaBtn.textContent = '继续学习';
-      posterHomeBtn.classList.add('hidden');
-    } else {
-      ctaBtn.textContent = '开始学习';
-      posterHomeBtn.classList.add('hidden');
-    }
-
     $('hero-total-stats').textContent = `已学 ${stats.learned} / ${bookMeta.count.toLocaleString()} 词`;
 
-    // PC Utility Cards
-    $('quick-mistakes-sub').textContent = `${mistakes.length} 个待攻克`;
-    const mPreview = $('home-mistake-preview');
-    if (mistakes.length > 0) {
-      mPreview.innerHTML = mistakes.slice(0, 3).map(m =>
+    // PC Utility Cards ("生词本" & "词库")
+    $('quick-vocab-sub').textContent = `${vocabList.length} 个待巩固`;
+    const vPreview = $('home-vocab-preview');
+    if (vocabList.length > 0) {
+      vPreview.innerHTML = vocabList.slice(0, 3).map(m =>
         `<span class="preview-pill wrong-preview">${window.LexiConfig.escapeHtml(m.w)}</span>`
-      ).join('') + (mistakes.length > 3 ? `<span class="preview-pill">+${mistakes.length - 3}</span>` : '');
+      ).join('') + (vocabList.length > 3 ? `<span class="preview-pill">+${vocabList.length - 3}</span>` : '');
     } else {
-      mPreview.innerHTML = `<span class="preview-empty">暂无待攻克错题</span>`;
+      vPreview.innerHTML = `<span class="preview-empty">暂无生词</span>`;
     }
 
-    $('quick-browse-sub').textContent = `${bookMeta.count.toLocaleString()} 词 · 支持加词`;
-    $('home-starred-count').textContent = `⭐ 优先队列 ${stats.starred}`;
-    $('home-trashed-count').textContent = `🗑️ 已斩词 ${stats.trashed}`;
+    $('quick-browse-sub').textContent = `${bookMeta.count.toLocaleString()} 词`;
+    $('home-reviewing-count').textContent = `复习中 ${stats.reviewing}`;
+    $('home-mastered-count').textContent = `已掌握 ${stats.mastered}`;
 
     // PC Pond Spotlight
     $('home-mascot-svg').innerHTML = window.LexiFrog.renderFrogSVG({
@@ -291,7 +288,6 @@
       accessory: fc.equippedAccessory || 'none'
     });
     $('calendar-challenge-streak').textContent = `小蛙连胜 ${fc.streak || 0} 天`;
-
     const remainAttempts = store.getFrogRemainingAttempts();
     $('quick-frog-sub').textContent = `5秒/题 · 15词 · 今日剩余 ${remainAttempts}/3 次`;
     $('card-frog-challenge').textContent = remainAttempts > 0 ? '开始今日挑战' : '查看挑战记录';
@@ -303,9 +299,9 @@
     const todayKey = window.LexiConfig.getDateKey(0);
     const wonToday = fc.lastWonDate === todayKey;
     $('tab-frog-dot').classList.toggle('hidden', wonToday || remainAttempts === 0);
-    const mBadge = $('tab-mistake-badge');
-    mBadge.classList.toggle('hidden', mistakes.length === 0);
-    mBadge.textContent = mistakes.length > 99 ? '99+' : String(mistakes.length);
+    const vBadge = $('tab-vocab-badge');
+    vBadge.classList.toggle('hidden', vocabList.length === 0);
+    vBadge.textContent = vocabList.length > 99 ? '99+' : String(vocabList.length);
   }
 
   function renderWeekStrip() {
@@ -363,12 +359,13 @@
   }
 
   /* ========================================================================
-     UNIFIED 3-LINE WORD CARDS (Fig 8 Fix: Tag always neatly on line 2!)
+     WORD CARDS (Clean Deduplicated Meanings + Unified 3-Line Layout)
      ======================================================================== */
-  function createWordRowEl(wordObj, { showMistakeRemove = false, showTrashRestore = false, tagText = '', isWrongTag = false } = {}) {
+  function createWordRowEl(wordObj, { showVocabRemove = false, showMasteredRestore = false, tagText = '', isWarnTag = false } = {}) {
     const store = window.LexiStore;
     const rec = store.getBookState().words[wordObj.w] || {};
     const s = store.getState().settings;
+    const cleanCn = window.LexiConfig.formatCleanMeaning(wordObj.cn);
 
     const row = document.createElement('div');
     row.className = 'word-row-card';
@@ -378,14 +375,14 @@
           <span class="word-row-w">${window.LexiConfig.escapeHtml(wordObj.w)}</span>
           <span class="word-row-ph">${window.LexiConfig.escapeHtml(wordObj.ph || '')}</span>
         </div>
-        ${tagText ? `<div class="word-row-tag-line"><span class="word-row-tag${isWrongTag ? ' wrong-tag' : ''}">${window.LexiConfig.escapeHtml(tagText)}</span></div>` : ''}
-        <div class="word-row-cn">${window.LexiConfig.escapeHtml((wordObj.pos ? wordObj.pos + '. ' : '') + wordObj.cn)}</div>
+        ${tagText ? `<div class="word-row-tag-line"><span class="word-row-tag${isWarnTag ? ' wrong-tag' : ''}">${window.LexiConfig.escapeHtml(tagText)}</span></div>` : ''}
+        <div class="word-row-cn">${window.LexiConfig.escapeHtml((wordObj.pos ? wordObj.pos + '. ' : '') + cleanCn)}</div>
       </div>
       <div class="word-row-actions">
         <button type="button" class="mini-icon-btn btn-row-speak" title="朗读">🔊</button>
-        ${!showTrashRestore ? `<button type="button" class="mini-icon-btn btn-row-star${rec.starred ? ' starred' : ''}" title="星标">${rec.starred ? '★' : '☆'}</button>` : ''}
-        ${showMistakeRemove ? `<button type="button" class="btn-ghost-sm btn-row-master">移出错题</button>` : ''}
-        ${showTrashRestore ? `<button type="button" class="btn-ghost-sm btn-row-restore">恢复</button>` : ''}
+        ${!showMasteredRestore && !showVocabRemove ? `<button type="button" class="mini-icon-btn btn-row-star${rec.inVocab ? ' starred' : ''}" title="加入/移出生词本">${rec.inVocab ? '★' : '☆'}</button>` : ''}
+        ${showVocabRemove ? `<button type="button" class="btn-ghost-sm btn-row-remove">移出</button>` : ''}
+        ${showMasteredRestore ? `<button type="button" class="btn-ghost-sm btn-row-restore">恢复</button>` : ''}
       </div>
     `;
 
@@ -393,21 +390,23 @@
     const starBtn = row.querySelector('.btn-row-star');
     if (starBtn) {
       starBtn.onclick = () => {
-        const starred = store.toggleStarWord(wordObj.w);
-        starBtn.textContent = starred ? '★' : '☆';
-        starBtn.classList.toggle('starred', starred);
-        toast(starred ? `已星标「${wordObj.w}」` : '已取消星标');
-      };
-    }
-    if (showMistakeRemove) {
-      row.querySelector('.btn-row-master').onclick = () => {
-        store.removeMistakeWord(wordObj.w);
-        toast(`「${wordObj.w}」已移出错题本`);
-        renderMistakesList();
+        const inVocab = store.toggleVocabStar(wordObj.w);
+        starBtn.textContent = inVocab ? '★' : '☆';
+        starBtn.classList.toggle('starred', inVocab);
+        toast(inVocab ? `已加入生词本「${wordObj.w}」` : `已移出生词本「${wordObj.w}」`);
+        if (currentView === 'browse' && browseFilter === 'vocab') renderBrowseList(false);
         refreshHome();
       };
     }
-    if (showTrashRestore) {
+    if (showVocabRemove) {
+      row.querySelector('.btn-row-remove').onclick = () => {
+        store.removeVocabWord(wordObj.w);
+        toast(`「${wordObj.w}」已移出生词本`);
+        renderVocabList();
+        refreshHome();
+      };
+    }
+    if (showMasteredRestore) {
       row.querySelector('.btn-row-restore').onclick = () => {
         store.restoreTrashedWord(wordObj.w);
         toast(`「${wordObj.w}」已恢复学习`);
@@ -434,30 +433,26 @@
       const obj = store.findWordObj(w);
       if (!obj) return;
       const rec = bState.words[w];
-      const tag = rec?.trashed ? '🗑️ 已斩词' : (plan.learned.includes(w) ? '已过关' : '待学习');
+      const tag = rec?.trashed ? '已掌握' : (plan.learned.includes(w) ? '已过关' : '待学习');
       listEl.appendChild(createWordRowEl(obj, { tagText: tag }));
     });
   }
 
-  function renderMistakesList() {
-    const mistakes = window.LexiStore.getMistakeWords();
-    const listEl = $('mistakes-word-list');
+  function renderVocabList() {
+    const list = window.LexiStore.getVocabWords();
+    const listEl = $('vocab-word-list');
     listEl.innerHTML = '';
-    $('btn-mistake-drill').disabled = mistakes.length === 0;
+    $('btn-vocab-drill').disabled = list.length === 0;
 
-    if (!mistakes.length) {
-      listEl.innerHTML = `
-        <div class="glass-card empty-state">
-          <div class="empty-emoji">✨</div>
-          <div>暂无待攻克错题</div>
-        </div>
-      `;
+    if (!list.length) {
+      listEl.innerHTML = `<div class="glass-card empty-state"><div class="empty-emoji">✨</div><div>生词本目前为空</div></div>`;
       return;
     }
 
-    mistakes.forEach(item => {
-      const tag = `答错 ${item.rec.wrongs || 1} 次 · 连对 ${item.rec.mistakeStreak || 0}/2`;
-      listEl.appendChild(createWordRowEl(item, { showMistakeRemove: true, tagText: tag, isWrongTag: true }));
+    list.forEach(item => {
+      const wrongs = item.rec.wrongs || 0;
+      const tag = wrongs > 0 ? `答错 ${wrongs} 次 · 连对 ${item.rec.vocabStreak || 0}/2` : '待复习巩固';
+      listEl.appendChild(createWordRowEl(item, { showVocabRemove: true, tagText: tag, isWarnTag: wrongs > 0 }));
     });
   }
 
@@ -470,10 +465,9 @@
 
     const filtered = all.filter(item => {
       const rec = bState.words[item.w];
-      if (browseFilter === 'starred' && !(rec?.starred && !rec?.trashed)) return false;
-      if (browseFilter === 'learning' && !(rec?.learnedDate && !rec?.trashed)) return false;
-      if (browseFilter === 'trashed' && !rec?.trashed) return false;
-      if (browseFilter === 'custom' && !item.custom) return false;
+      if (browseFilter === 'vocab' && !(rec?.inVocab && !rec?.trashed)) return false;
+      if (browseFilter === 'reviewing' && !(rec?.learnedDate && !rec?.inVocab && !rec?.trashed)) return false;
+      if (browseFilter === 'mastered' && !rec?.trashed) return false;
       if (q) return item.w.toLowerCase().includes(q) || (item.cn && item.cn.toLowerCase().includes(q));
       return true;
     });
@@ -488,14 +482,14 @@
     } else {
       slice.forEach(item => {
         const rec = bState.words[item.w];
-        let tag = item.custom ? '自定义' : '';
-        if (rec?.trashed) tag = '🗑️ 已斩词';
-        else if (rec?.inMistake) tag = '错题本';
-        else if (rec?.learnedDate) tag = `Lv.${rec.stage || 1} · ${rec.interval || 1}天周期`;
+        let tag = '';
+        if (rec?.trashed) tag = '已掌握';
+        else if (rec?.inVocab) tag = '⭐ 生词本';
+        else if (rec?.learnedDate) tag = `复习中 · ${rec.interval || 3}天周期`;
         listEl.appendChild(createWordRowEl(item, {
           tagText: tag,
-          isWrongTag: Boolean(rec?.inMistake),
-          showTrashRestore: Boolean(rec?.trashed)
+          isWarnTag: Boolean(rec?.inVocab),
+          showMasteredRestore: Boolean(rec?.trashed)
         }));
       });
     }
@@ -504,38 +498,36 @@
   }
 
   /* ========================================================================
-     RULES POPUP & ADD-TO-HOME-SCREEN GUIDE POPUP
+     RULES & INSTALL GUIDE MODALS
      ======================================================================== */
   function openRulesModal(type) {
     const titleEl = $('rules-modal-title');
     const bodyEl = $('rules-modal-body');
 
     if (type === 'study') {
-      titleEl.textContent = '📖 组内巩固与记忆曲线规则';
+      titleEl.textContent = '📖 记忆与巩固规则';
       bodyEl.innerHTML = `
         <ul>
-          <li><strong>组内反复强化</strong>：选「不认识」本组再现 2 次，选「有印象」再现 1 次，每词都选到「认识」才算本组过关。</li>
-          <li><strong>垃圾桶斩词 🗑️</strong>：点击代表已彻底掌握，不再重复出现（可在词库「已斩词」中随时恢复）。</li>
-          <li><strong>跨天艾宾浩斯递增</strong>：首见不认识/有印象 → 1 天后复习；首见认识 → 3 天后复习；后续按 <code>1→3→7→15→30天→毕业</code> 递增，防止复习滚雪球。</li>
-          <li><strong>打卡点亮</strong>：学完今日词并完成混合小测即点亮当日打卡并解锁 PNG 战绩卡。</li>
+          <li><strong>主动回忆翻卡</strong>：正面点击「不认识 / 有印象 / 认识」后才翻转展示释义与同根词扩展。</li>
+          <li><strong>组内反复强化</strong>：选「不认识」组内再现 2 次，选「有印象」再现 1 次，全员选到「认识」即过关。</li>
+          <li><strong>跨天艾宾浩斯递增</strong>：首见不认识/有印象 → 1 天后复习并收入生词本；首见认识 → 3 天后复习；后续按 <code>3→7→15→30天→已掌握</code> 递增。</li>
+          <li><strong>无限加餐</strong>：完成今日目标后点击「再来一组」，可不设上限继续背新词。</li>
         </ul>
       `;
-    } else if (type === 'mistake') {
-      titleEl.textContent = '📌 错题本收录与移出规则';
+    } else if (type === 'vocab') {
+      titleEl.textContent = '⭐ 生词本规则';
       bodyEl.innerHTML = `
         <ul>
-          <li>仅在<strong>每日小测</strong>或<strong>小蛙跳荷叶</strong>中答错时，单词才会收录进错题本。</li>
-          <li>错题次日自动排入优先复习队列（并与到期复习严格去重，不会重复出现）。</li>
-          <li>后续测验或挑战中<strong>连续答对 2 次</strong>即自动移出错题本，也可随时手动点击「移出错题」。</li>
+          <li><strong>统一收纳</strong>：背词选「不认识」「有印象」、点亮星标 ★、或小测/随机抽测/小蛙挑战答错的词，均统一收入生词本。</li>
+          <li><strong>自动移出</strong>：后续复习直接选「认识」、测验连对 2 次、取消星标或点移出，即可离开生词本。</li>
         </ul>
       `;
     } else {
-      titleEl.textContent = '🐸 小蛙跳荷叶玩法规则';
+      titleEl.textContent = '🐸 小蛙跳荷叶玩法';
       bodyEl.innerHTML = `
         <ul>
-          <li>每轮 <strong>15 个单词</strong>（优先考察昨日已学词与错题），每题倒计时 <strong>5 秒</strong>，初始 <strong>3 颗生命点</strong>。</li>
-          <li>每天共有 <strong>3 次</strong>挑战机会；任意 1 次通关即计入当日「小蛙连胜」。</li>
-          <li>若生命点耗尽失败，每天可通过<strong>分享给好友</strong>获得 1 次「继续」机会（恢复 2 颗生命点，3-2-1 后继续当前进度）。</li>
+          <li>每轮 <strong>15 词</strong>（优先昨日词与生词本），每题 <strong>5 秒</strong>，初始 <strong>3 颗生命点</strong>。</li>
+          <li>每天 <strong>3 次</strong>挑战机会；生命耗尽每天可分享好友复活 1 次（恢复 2 颗生命点，3-2-1 继续）。</li>
           <li>连胜 <strong>3 / 7 / 14 / 21 / 30 天</strong>依次解锁：小嫩芽、学士帽、金丝眼镜、荷叶伞、小皇冠。</li>
         </ul>
       `;
@@ -553,73 +545,37 @@
 
     if (deferredInstallPrompt) {
       nativeBtn.classList.remove('hidden');
-      body.innerHTML = `
-        <span class="install-env-badge">当前浏览器支持一键安装</span>
-        <p>点击下方按钮即可直接将「LexiLeap · 荷塘背词」安装到桌面，像独立 App 一样全屏打开。</p>
-      `;
+      body.innerHTML = `<span class="install-env-badge">支持一键安装</span><p>点击下方按钮即可直接安装到桌面，像独立 App 一样打开。</p>`;
     } else if (isWeChat && isIOS) {
       nativeBtn.classList.add('hidden');
-      body.innerHTML = `
-        <span class="install-env-badge">当前为微信 · iPhone 环境</span>
-        <ol>
-          <li>点击微信右上角 <strong>···</strong> → 选择<strong>「在默认浏览器（Safari）中打开」</strong>；</li>
-          <li>在 Safari 中点击底部中间的 <strong>分享图标（方框带向上箭头）</strong>；</li>
-          <li>向下滑动并点击<strong>「添加到主屏幕」</strong>，桌面即出现小蛙 App 图标（无需上架 App Store）。</li>
-        </ol>
-      `;
+      body.innerHTML = `<span class="install-env-badge">微信 · iPhone</span><ol><li>点右上角 <strong>···</strong> → 选择<strong>「在默认浏览器（Safari）打开」</strong>；</li><li>点 Safari 底部中间的 <strong>分享图标（方框带向上箭头）</strong>；</li><li>下滑点<strong>「添加到主屏幕」</strong>即可生成桌面小蛙图标。</li></ol>`;
     } else if (isIOS) {
       nativeBtn.classList.add('hidden');
-      body.innerHTML = `
-        <span class="install-env-badge">iPhone / iPad (Safari)</span>
-        <ol>
-          <li>点击 Safari 底部中间的 <strong>分享图标（方框带向上箭头）</strong>；</li>
-          <li>向下滑动找到并点击<strong>「添加到主屏幕」</strong>；</li>
-          <li>点击右上角「添加」，即可在桌面以独立全屏 App 形式打开。</li>
-        </ol>
-      `;
+      body.innerHTML = `<span class="install-env-badge">iPhone / iPad (Safari)</span><ol><li>点 Safari 底部中间的 <strong>分享图标（方框带向上箭头）</strong>；</li><li>下滑点<strong>「添加到主屏幕」</strong> → 点右上角「添加」即可。</li></ol>`;
     } else if (isWeChat || isAndroid) {
       nativeBtn.classList.add('hidden');
-      body.innerHTML = `
-        <span class="install-env-badge">安卓手机安装步骤</span>
-        <ol>
-          <li>如在微信内，请先点右上角 <strong>···</strong> → 选择<strong>「在浏览器打开」</strong>；</li>
-          <li>在手机浏览器（Chrome / Edge / 自带浏览器）点击右上角菜单 <strong>⋮</strong>；</li>
-          <li>选择<strong>「添加到主屏幕」</strong>或<strong>「安装应用」</strong>即可生成桌面图标。</li>
-        </ol>
-      `;
+      body.innerHTML = `<span class="install-env-badge">安卓手机</span><ol><li>如在微信内，先点右上角 <strong>···</strong> 选「在浏览器打开」；</li><li>在浏览器菜单 <strong>⋮</strong> 中选<strong>「添加到主屏幕 / 安装应用」</strong>。</li></ol>`;
     } else {
       nativeBtn.classList.add('hidden');
-      body.innerHTML = `
-        <span class="install-env-badge">电脑端 (Chrome / Edge)</span>
-        <ol>
-          <li>使用 Chrome 或 Edge 浏览器打开本在线网址；</li>
-          <li>点击浏览器地址栏最右侧的<strong>「安装应用」小电脑图标</strong>（或右上角菜单 → 应用 → 安装此站点）；</li>
-          <li>即可在电脑桌面与任务栏创建独立启动图标。</li>
-        </ol>
-      `;
+      body.innerHTML = `<span class="install-env-badge">电脑端 (Chrome / Edge)</span><ol><li>点击浏览器地址栏右侧的<strong>「安装应用」图标</strong>即可固定到桌面与任务栏。</li></ol>`;
     }
-
     $('modal-install').classList.remove('hidden');
   }
 
   /* ========================================================================
-     WARDROBE & SETTINGS MODALS
+     WARDROBE & SETTINGS
      ======================================================================== */
   function openWardrobeModal() {
     const store = window.LexiStore;
     const fc = store.getState().frogChallenge;
     const maxDays = Math.max(fc.streak || 0, fc.bestStreak || 0);
 
-    $('wardrobe-frog-stage').innerHTML = window.LexiFrog.renderFrogSVG({
-      mood: 'happy',
-      accessory: fc.equippedAccessory || 'none'
-    });
+    $('wardrobe-frog-stage').innerHTML = window.LexiFrog.renderFrogSVG({ mood: 'happy', accessory: fc.equippedAccessory || 'none' });
     $('wardrobe-current-title').textContent = store.getHighestTitle();
     $('wardrobe-progress-text').textContent = `当前连胜 ${fc.streak || 0} 天 · 最高 ${maxDays} 天`;
 
     const grid = $('wardrobe-milestone-grid');
     grid.innerHTML = '';
-
     window.LexiConfig.MILESTONES.forEach(m => {
       const unlocked = maxDays >= m.days;
       const equipped = (fc.equippedAccessory || 'none') === m.id;
@@ -633,9 +589,7 @@
             <div class="ms-item-desc">${m.desc}</div>
           </div>
         </div>
-        <button type="button" class="${equipped ? 'btn-primary-sm' : 'btn-secondary-sm'}">
-          ${unlocked ? (equipped ? '穿戴中' : '穿戴') : `🔒 ${m.days}天`}
-        </button>
+        <button type="button" class="${equipped ? 'btn-primary-sm' : 'btn-secondary-sm'}">${unlocked ? (equipped ? '穿戴中' : '穿戴') : `🔒 ${m.days}天`}</button>
       `;
       row.querySelector('button').onclick = () => {
         if (!unlocked) { toast(`小蛙连胜 ${m.days} 天解锁「${m.accessoryName}」`); return; }
@@ -648,7 +602,6 @@
       };
       grid.appendChild(row);
     });
-
     $('modal-wardrobe').classList.remove('hidden');
   }
 
@@ -665,17 +618,11 @@
   }
 
   /* ========================================================================
-     GLOBAL EVENTS & BOOT
+     EVENTS & BOOT
      ======================================================================== */
   function bindEvents() {
     window.addEventListener('resize', syncViewportLocks);
-
-    // Capture browser PWA install prompt when supported
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-    });
-
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
     $('btn-native-install').addEventListener('click', async () => {
       if (!deferredInstallPrompt) return;
       deferredInstallPrompt.prompt();
@@ -684,7 +631,6 @@
       $('modal-install').classList.add('hidden');
     });
 
-    // Day / Night 2-mode toggle
     document.querySelectorAll('.theme-opt').forEach(btn => {
       btn.addEventListener('click', () => {
         window.LexiStore.getState().settings.themeMode = btn.dataset.themeMode;
@@ -707,38 +653,33 @@
       $('btn-book-toggle').setAttribute('aria-expanded', 'false');
     });
 
-    // Direct Wardrobe triggers: click Frog in Challenge Lobby (Fig 7) or PC Home Spotlight
     $('btn-lobby-frog-wardrobe').addEventListener('click', openWardrobeModal);
     $('home-mascot-wrap').addEventListener('click', openWardrobeModal);
-
     $('btn-open-settings').addEventListener('click', openSettingsModal);
-    $('btn-quick-plan-settings').addEventListener('click', openSettingsModal);
-    $('btn-open-install-guide').addEventListener('click', () => {
-      $('modal-settings').classList.add('hidden');
-      openInstallGuideModal();
-    });
+    $('btn-open-install-guide').addEventListener('click', () => { $('modal-settings').classList.add('hidden'); openInstallGuideModal(); });
 
-    // Rules popups
     $('btn-rule-study').addEventListener('click', () => openRulesModal('study'));
-    $('btn-rule-mistake').addEventListener('click', () => openRulesModal('mistake'));
+    $('btn-rule-vocab').addEventListener('click', () => openRulesModal('vocab'));
     $('btn-rule-frog').addEventListener('click', () => openRulesModal('frog'));
 
-    // Main CTA
+    // Primary CTA: Start / Continue / Start Quiz / "再来一组" (Unlimited!)
     $('btn-start-learn').addEventListener('click', () => {
       const plan = window.LexiStore.getTodayPlan();
-      if (plan.learned.length >= plan.queue.length && plan.queue.length > 0 && !plan.quizDone) {
+      const remaining = Math.max(0, plan.queue.length - plan.learned.length);
+      if (remaining > 0) {
+        navigate('learn');
+        window.LexiLearn.startLearnGroup();
+      } else if (!plan.quizDone && plan.queue.length > 0) {
         navigate('quiz');
         window.LexiLearn.startQuizSession('daily');
       } else {
-        navigate('learn');
-        window.LexiLearn.startLearnGroup();
+        startExtraGroup();
       }
     });
 
     $('btn-today-list-inline').addEventListener('click', () => navigate('today'));
     $('btn-open-poster-home').addEventListener('click', () => window.LexiPoster.openPosterModal());
 
-    // Heatmap Toggle: Mobile -> Lightweight Modal; PC -> Full-Width Bottom Drawer
     $('btn-toggle-heatmap').addEventListener('click', () => {
       if (isMobileViewport()) {
         renderHeatmap();
@@ -746,21 +687,22 @@
       } else {
         const drawer = $('heatmap-drawer');
         const hidden = drawer.classList.toggle('hidden');
-        $('btn-toggle-heatmap').textContent = hidden ? '月度热力 ▾' : '收起热力 ▴';
+        $('btn-toggle-heatmap').textContent = hidden ? '热力分布 ▾' : '收起分布 ▴';
       }
     });
 
     $('card-frog-challenge').addEventListener('click', () => navigate('frog'));
-    $('card-mistakes').addEventListener('click', (e) => { if (!e.target.closest('button')) navigate('mistakes'); });
-    $('btn-home-mistake-drill').addEventListener('click', (e) => { e.stopPropagation(); navigate('quiz'); window.LexiLearn.startQuizSession('mistake'); });
+    $('card-vocab').addEventListener('click', (e) => { if (!e.target.closest('button')) navigate('vocab'); });
+    $('btn-home-vocab-drill').addEventListener('click', (e) => { e.stopPropagation(); navigate('quiz'); window.LexiLearn.startQuizSession('vocab'); });
     $('card-browse').addEventListener('click', (e) => { if (!e.target.closest('button')) navigate('browse'); });
-    $('btn-home-add-word').addEventListener('click', (e) => { e.stopPropagation(); $('form-add-word').reset(); $('modal-add-word').classList.remove('hidden'); });
+    $('btn-home-spot-quiz').addEventListener('click', (e) => { e.stopPropagation(); navigate('quiz'); window.LexiLearn.startQuizSession('spot'); });
 
     document.querySelectorAll('[data-nav]').forEach(btn => btn.addEventListener('click', () => navigate(btn.dataset.nav)));
     document.querySelectorAll('.tab-item').forEach(btn => btn.addEventListener('click', () => navigate(btn.dataset.tab)));
 
     $('btn-today-go-learn').addEventListener('click', () => { navigate('learn'); window.LexiLearn.startLearnGroup(); });
-    $('btn-mistake-drill').addEventListener('click', () => { navigate('quiz'); window.LexiLearn.startQuizSession('mistake'); });
+    $('btn-vocab-drill').addEventListener('click', () => { navigate('quiz'); window.LexiLearn.startQuizSession('vocab'); });
+    $('btn-spot-quiz').addEventListener('click', () => { navigate('quiz'); window.LexiLearn.startQuizSession('spot'); });
 
     // Onboarding
     document.querySelectorAll('[data-ob-book]').forEach(b => b.addEventListener('click', () => { obDraft.book = b.dataset.obBook; syncOnboardingUI(); }));
@@ -786,8 +728,8 @@
       toast('学习计划已开启！');
     });
 
-    // Settings controls
-    const onPlanSettingChange = () => {
+    // Settings
+    const onPlanChange = () => {
       const store = window.LexiStore;
       const s = store.getState().settings;
       s.dailyGoal = Number($('set-daily-goal').value);
@@ -800,58 +742,42 @@
       refreshHome();
       toast('学习计划已更新');
     };
-    ['set-daily-goal', 'set-group-size', 'set-order-mode', 'set-quiz-mode'].forEach(id => $(id).addEventListener('change', onPlanSettingChange));
+    ['set-daily-goal', 'set-group-size', 'set-order-mode', 'set-quiz-mode'].forEach(id => $(id).addEventListener('change', onPlanChange));
 
     $('set-auto-speak').addEventListener('change', (e) => { window.LexiStore.getState().settings.autoSpeak = e.target.checked; window.LexiStore.saveState(); });
     $('set-accent').addEventListener('change', (e) => { window.LexiStore.getState().settings.accent = e.target.value; window.LexiStore.saveState(); });
 
-    // Plan A: Recovery Code Copy & Paste Restore
     $('btn-copy-recovery').addEventListener('click', async () => {
       const code = window.LexiStore.exportRecoveryCode();
-      try {
-        await navigator.clipboard.writeText(code);
-      } catch (e) {
-        const ta = document.createElement('textarea');
-        ta.value = code;
-        document.body.appendChild(ta);
-        ta.select();
+      try { await navigator.clipboard.writeText(code); } catch (e) {
+        const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select();
         try { document.execCommand('copy'); } catch (err) {}
         document.body.removeChild(ta);
       }
       toast('恢复码已复制，可粘贴到微信收藏备份！');
     });
-
     $('btn-toggle-paste-recovery').addEventListener('click', () => {
       $('recovery-paste-area').classList.toggle('hidden');
       $('input-recovery-code').value = '';
     });
-
     $('btn-apply-recovery').addEventListener('click', () => {
       try {
         window.LexiStore.importRecoveryCode($('input-recovery-code').value);
         $('modal-settings').classList.add('hidden');
         applyTheme();
         loadActiveBook(window.LexiStore.getState().activeBook);
-        toast('已通过恢复码成功还原学习进度！');
-      } catch (err) {
-        toast('恢复失败：' + err.message);
-      }
+        toast('学习进度已恢复！');
+      } catch (err) { toast('恢复失败：' + err.message); }
     });
-
     $('btn-export-data').addEventListener('click', () => {
       const blob = new Blob([window.LexiStore.exportJSON()], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `LexiLeap-进度备份-${window.LexiConfig.getDateKey(0)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const a = document.createElement('a'); a.href = url; a.download = `LexiLeap-进度备份-${window.LexiConfig.getDateKey(0)}.json`;
+      a.click(); URL.revokeObjectURL(url);
       toast('JSON 备份已导出');
     });
-
     $('input-import-data').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+      const file = e.target.files[0]; if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
@@ -860,14 +786,10 @@
           applyTheme();
           loadActiveBook(window.LexiStore.getState().activeBook);
           toast('学习进度已恢复！');
-        } catch (err) {
-          toast('导入失败：' + err.message);
-        }
+        } catch (err) { toast('导入失败：' + err.message); }
       };
-      reader.readAsText(file);
-      e.target.value = '';
+      reader.readAsText(file); e.target.value = '';
     });
-
     $('btn-reset-data').addEventListener('click', () => {
       if (!confirm('确定要清空所有本地学习记录吗？')) return;
       window.LexiStore.resetAllData();
@@ -877,7 +799,7 @@
       toast('已重置全部数据');
     });
 
-    // Browse search & filters
+    // Browse search & single-row 4 filters
     let searchTimer = null;
     $('browse-search-input').addEventListener('input', (e) => {
       clearTimeout(searchTimer);
@@ -893,27 +815,15 @@
     });
     $('btn-browse-more').addEventListener('click', () => { browseLimit += 80; renderBrowseList(false); });
 
-    // Add custom word
-    $('btn-open-add-word').addEventListener('click', () => { $('form-add-word').reset(); $('modal-add-word').classList.remove('hidden'); });
-    $('form-add-word').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const obj = window.LexiStore.addCustomWord({
-        w: $('input-w').value, ph: $('input-ph').value, pos: $('input-pos').value,
-        cn: $('input-cn').value, en: $('input-en').value, zh: $('input-zh').value
-      }, $('input-queue-now').checked);
-      $('modal-add-word').classList.add('hidden');
-      toast(`已保存生词「${obj.w}」`);
-      if (currentView === 'browse') renderBrowseList(true);
-      refreshHome();
-    });
-
-    // Modals close
+    // Modal closers
     document.querySelectorAll('[data-close-modal]').forEach(btn => {
       btn.addEventListener('click', () => $(btn.dataset.closeModal).classList.add('hidden'));
     });
     document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop && backdrop.id !== 'modal-onboarding') backdrop.classList.add('hidden');
+        if (e.target === backdrop && backdrop.id !== 'modal-onboarding' && backdrop.id !== 'modal-guide-learn' && backdrop.id !== 'modal-guide-frog') {
+          backdrop.classList.add('hidden');
+        }
       });
     });
 
@@ -922,7 +832,7 @@
     window.LexiPoster.bindPosterEvents();
   }
 
-  window.LexiApp = { navigate, refreshHome, toast };
+  window.LexiApp = { navigate, refreshHome, toast, startExtraGroup };
 
   document.addEventListener('DOMContentLoaded', async () => {
     window.LexiStore.requestPersistentStorage();

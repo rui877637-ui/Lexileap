@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LexiLeap 2.0 Daily PNG Achievement Poster (Pure Native Canvas 2D)
+   LexiLeap 5.0 Daily PNG Achievement Poster (Pure Native Canvas 2D)
    ========================================================================== */
 (function () {
   let currentQuoteIdx = 0;
@@ -19,18 +19,14 @@
   function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 4) {
     const isAscii = /^[\x00-\x7F\s.,;:'"!?—-]+$/.test(text);
     const units = isAscii ? text.split(' ') : Array.from(text);
-    let line = '';
-    let lineCount = 0;
+    let line = '', lineCount = 0;
     for (let i = 0; i < units.length; i++) {
       const testLine = line ? (isAscii ? line + ' ' + units[i] : line + units[i]) : units[i];
       if (ctx.measureText(testLine).width > maxWidth && line) {
         ctx.fillText(line, x, y + lineCount * lineHeight);
-        line = units[i];
-        lineCount++;
+        line = units[i]; lineCount++;
         if (lineCount >= maxLines - 1) break;
-      } else {
-        line = testLine;
-      }
+      } else line = testLine;
     }
     if (line) ctx.fillText(line, x, y + lineCount * lineHeight);
     return y + (lineCount + 1) * lineHeight;
@@ -39,67 +35,49 @@
   function buildDynamicComment(acc, learnedCount, wrongCount) {
     if (acc >= 95 && learnedCount > 0) return '精准稳健，今天的词汇都已经牢牢落进你的荷塘。';
     if (acc >= 80) return '节奏非常稳定，保持每天一小跃，复利很快就会显现。';
-    if (wrongCount > 0) return '发现薄弱词正是复习最有价值的地方，明天错题本见！';
+    if (wrongCount > 0) return '发现生词正是复习最有价值的地方，明日生词本见！';
     return '迈出今天的第一步，已经领先于昨天停在原地的自己。';
   }
 
   function drawFrogOnCanvas(ctx, cx, cy, scale, accessory) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(scale, scale);
 
     if (accessory === 'crown') {
       ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.moveTo(-58, 12); ctx.quadraticCurveTo(-84, 52, -66, 70);
-      ctx.lineTo(66, 70); ctx.quadraticCurveTo(84, 52, 58, 12);
-      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-58, 12); ctx.quadraticCurveTo(-84, 52, -66, 70);
+      ctx.lineTo(66, 70); ctx.quadraticCurveTo(84, 52, 58, 12); ctx.closePath(); ctx.fill();
     } else if (accessory === 'umbrella') {
-      ctx.strokeStyle = '#b45309'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#15803d'; ctx.lineWidth = 5; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(58, -56); ctx.lineTo(58, 52); ctx.stroke();
-      ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(8, -52); ctx.quadraticCurveTo(58, -94, 104, -52);
-      ctx.quadraticCurveTo(82, -58, 58, -52); ctx.quadraticCurveTo(34, -58, 8, -52);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#34d399'; ctx.strokeStyle = '#047857'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(4, -52); ctx.quadraticCurveTo(58, -96, 106, -52);
+      ctx.quadraticCurveTo(82, -60, 58, -52); ctx.quadraticCurveTo(34, -60, 4, -52); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
 
     const bodyGrad = ctx.createLinearGradient(0, -30, 0, 74);
-    bodyGrad.addColorStop(0, '#86efac');
-    bodyGrad.addColorStop(1, '#4ade80');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath(); ctx.ellipse(0, 18, 68, 52, 0, 0, Math.PI * 2); ctx.fill();
+    bodyGrad.addColorStop(0, '#86efac'); bodyGrad.addColorStop(1, '#4ade80');
+    ctx.fillStyle = bodyGrad; ctx.beginPath(); ctx.ellipse(0, 18, 68, 52, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f0fdf4'; ctx.beginPath(); ctx.ellipse(0, 34, 46, 31, 0, 0, Math.PI * 2); ctx.fill();
 
-    ctx.fillStyle = '#f0fdf4';
-    ctx.beginPath(); ctx.ellipse(0, 34, 46, 31, 0, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#86efac';
-    [-36, 36].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -31, 30, 0, Math.PI * 2); ctx.fill(); });
-    ctx.fillStyle = '#ffffff';
-    [-36, 36].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -31, 24, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = '#86efac'; [-36, 36].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -31, 30, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = '#fff'; [-36, 36].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -31, 24, 0, Math.PI * 2); ctx.fill(); });
 
     ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
     [[-50, -30, -36, -46, -22, -30], [22, -30, 36, -46, 50, -30]].forEach(([x1, y1, cx1, cy1, x2, y2]) => {
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx1, cy1, x2, y2); ctx.stroke();
     });
 
-    ctx.fillStyle = 'rgba(253, 164, 175, 0.75)';
-    [-54, 54].forEach(cx1 => { ctx.beginPath(); ctx.ellipse(cx1, 6, 12, 7, 0, 0, Math.PI * 2); ctx.fill(); });
-
+    ctx.fillStyle = 'rgba(253, 164, 175, 0.75)'; [-54, 54].forEach(cx1 => { ctx.beginPath(); ctx.ellipse(cx1, 6, 12, 7, 0, 0, Math.PI * 2); ctx.fill(); });
     ctx.fillStyle = '#fb7185'; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(-18, 4); ctx.quadraticCurveTo(0, 26, 18, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = '#4ade80';
-    [-44, 44].forEach(px => { ctx.beginPath(); ctx.ellipse(px, 56, 18, 10, 0, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = '#4ade80'; [-44, 44].forEach(px => { ctx.beginPath(); ctx.ellipse(px, 56, 18, 10, 0, 0, Math.PI * 2); ctx.fill(); });
 
     if (accessory === 'sprout') {
-      ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 4.5;
-      ctx.beginPath(); ctx.moveTo(0, -44); ctx.quadraticCurveTo(0, -68, 4, -76); ctx.stroke();
+      ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(0, -44); ctx.quadraticCurveTo(0, -68, 4, -76); ctx.stroke();
       ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.ellipse(-12, -70, 12, 7, -0.4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#86efac'; ctx.beginPath(); ctx.ellipse(14, -74, 12, 7, 0.4, 0, Math.PI * 2); ctx.fill();
     } else if (accessory === 'gradcap') {
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(46, -74); ctx.lineTo(0, -56); ctx.lineTo(-46, -74); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(46, -74); ctx.lineTo(0, -56); ctx.lineTo(-46, -74); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#334155'; ctx.fillRect(-24, -66, 48, 14);
       ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(38, -72); ctx.lineTo(48, -48); ctx.stroke();
       ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(48, -46, 4.5, 0, Math.PI * 2); ctx.fill();
@@ -107,17 +85,11 @@
       ctx.strokeStyle = '#d97706'; ctx.lineWidth = 3.4;
       [-36, 36].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -31, 24, 0, Math.PI * 2); ctx.stroke(); });
       ctx.beginPath(); ctx.moveTo(-12, -31); ctx.quadraticCurveTo(0, -36, 12, -31); ctx.stroke();
-      ctx.fillStyle = '#e11d48';
-      ctx.beginPath(); ctx.moveTo(0, 35); ctx.lineTo(-16, 27); ctx.lineTo(-16, 43); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(0, 35); ctx.lineTo(16, 27); ctx.lineTo(16, 43); ctx.closePath(); ctx.fill();
     } else if (accessory === 'crown') {
       ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-26, -54); ctx.lineTo(-22, -84); ctx.lineTo(-8, -68); ctx.lineTo(0, -90);
-      ctx.lineTo(8, -68); ctx.lineTo(22, -84); ctx.lineTo(26, -54); ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-26, -54); ctx.lineTo(-22, -84); ctx.lineTo(-8, -68); ctx.lineTo(0, -90);
+      ctx.lineTo(8, -68); ctx.lineTo(22, -84); ctx.lineTo(26, -54); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-
     ctx.restore();
   }
 
@@ -125,8 +97,7 @@
     const canvas = $('poster-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const W = canvas.width;
-    const H = canvas.height;
+    const W = canvas.width, H = canvas.height;
 
     const store = window.LexiStore;
     const state = store.getState();
@@ -143,29 +114,20 @@
     const wrongWords = (plan.quizWrong || []).slice(0, 3);
 
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, skin.bgTop);
-    grad.addColorStop(1, skin.bgBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    grad.addColorStop(0, skin.bgTop); grad.addColorStop(1, skin.bgBottom);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
 
     ctx.save();
     ctx.fillStyle = skin.dark ? 'rgba(52, 211, 153, 0.14)' : 'rgba(255, 255, 255, 0.45)';
     ctx.beginPath(); ctx.arc(640, 120, 170, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(100, 960, 190, 0, Math.PI * 2); ctx.fill();
-    if (skin.id === 'starry_firefly') {
-      ctx.fillStyle = '#fef08a';
-      [[110, 150, 4], [620, 260, 5], [160, 420, 3], [670, 820, 4], [520, 140, 3]].forEach(([x, y, r]) => {
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      });
-    }
     ctx.restore();
 
     ctx.save();
     ctx.shadowColor = skin.dark ? 'rgba(0,0,0,0.4)' : 'rgba(15,23,42,0.08)';
     ctx.shadowBlur = 36; ctx.shadowOffsetY = 14;
     roundRect(ctx, 44, 48, W - 88, H - 96, 36);
-    ctx.fillStyle = skin.cardBg;
-    ctx.fill();
+    ctx.fillStyle = skin.cardBg; ctx.fill();
     ctx.restore();
 
     ctx.fillStyle = skin.accent;
@@ -179,8 +141,7 @@
     const titleBadge = store.getHighestTitle();
     ctx.save();
     roundRect(ctx, 84, 174, 215, 38, 19);
-    ctx.fillStyle = skin.dark ? 'rgba(52,211,153,0.2)' : 'rgba(16,185,129,0.14)';
-    ctx.fill();
+    ctx.fillStyle = skin.dark ? 'rgba(52,211,153,0.2)' : 'rgba(16,185,129,0.14)'; ctx.fill();
     ctx.fillStyle = skin.accent;
     ctx.font = '700 18px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(`🐸 ${titleBadge}`, 102, 200);
@@ -203,65 +164,41 @@
     ];
     const boxW = (W - 168 - 32) / 3;
     metrics.forEach((m, i) => {
-      const bx = 84 + i * (boxW + 16);
-      const by = 414;
+      const bx = 84 + i * (boxW + 16), by = 414;
       roundRect(ctx, bx, by, boxW, 134, 22);
-      ctx.fillStyle = skin.dark ? 'rgba(15,23,42,0.55)' : '#f8fafc';
-      ctx.fill();
-
-      ctx.fillStyle = skin.accent;
-      ctx.font = '800 38px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(m.val, bx + boxW / 2, by + 68);
-
-      ctx.fillStyle = skin.textSub;
-      ctx.font = '600 19px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(m.label, bx + boxW / 2, by + 106);
-      ctx.textAlign = 'left';
+      ctx.fillStyle = skin.dark ? 'rgba(15,23,42,0.55)' : '#f8fafc'; ctx.fill();
+      ctx.fillStyle = skin.accent; ctx.font = '800 38px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText(m.val, bx + boxW / 2, by + 68);
+      ctx.fillStyle = skin.textSub; ctx.font = '600 19px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(m.label, bx + boxW / 2, by + 106); ctx.textAlign = 'left';
     });
 
     roundRect(ctx, 84, 578, W - 168, 128, 22);
-    ctx.fillStyle = skin.dark ? 'rgba(15,23,42,0.45)' : 'rgba(16,185,129,0.08)';
-    ctx.fill();
-
-    ctx.fillStyle = skin.textMain;
-    ctx.font = '700 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = skin.dark ? 'rgba(15,23,42,0.45)' : 'rgba(16,185,129,0.08)'; ctx.fill();
+    ctx.fillStyle = skin.textMain; ctx.font = '700 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
     if (wrongWords.length > 0) {
-      ctx.fillText('📌 今日重点复盘错题（明日优先复习）', 110, 622);
-      ctx.fillStyle = skin.textSub;
-      ctx.font = '600 22px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('⭐ 今日重点复盘生词（明日优先复习）', 110, 622);
+      ctx.fillStyle = skin.textSub; ctx.font = '600 22px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.fillText(wrongWords.join('   ·   '), 110, 668);
     } else {
       ctx.fillText('🐸 小蛙跳荷叶每日挑战记录', 110, 622);
-      ctx.fillStyle = skin.textSub;
-      ctx.font = '600 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = skin.textSub; ctx.font = '600 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.fillText(`当前小蛙连胜 ${frogStreak} 天 · 隔夜记忆稳步跃升`, 110, 668);
     }
 
-    ctx.strokeStyle = skin.dark ? 'rgba(148,163,184,0.2)' : 'rgba(148,163,184,0.24)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = skin.dark ? 'rgba(148,163,184,0.2)' : 'rgba(148,163,184,0.24)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(84, 742); ctx.lineTo(W - 84, 742); ctx.stroke();
 
-    ctx.fillStyle = skin.accent;
-    ctx.font = '700 44px Georgia, serif';
-    ctx.fillText('“', 80, 796);
-
-    ctx.fillStyle = skin.textMain;
-    ctx.font = 'italic 600 24px Georgia, "Times New Roman", serif';
+    ctx.fillStyle = skin.accent; ctx.font = '700 44px Georgia, serif'; ctx.fillText('“', 80, 796);
+    ctx.fillStyle = skin.textMain; ctx.font = 'italic 600 24px Georgia, "Times New Roman", serif';
     const nextY = wrapText(ctx, quote.en, 114, 794, W - 200, 34, 3);
-
-    ctx.fillStyle = skin.textSub;
-    ctx.font = '500 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = skin.textSub; ctx.font = '500 21px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
     const afterZhY = wrapText(ctx, quote.zh, 114, nextY + 12, W - 200, 30, 2);
-
-    ctx.fillStyle = skin.accent;
-    ctx.font = '600 18px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = skin.accent; ctx.font = '600 18px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(`— ${quote.author}`, 114, Math.min(afterZhY + 16, 956));
 
-    ctx.fillStyle = skin.textSub;
-    ctx.font = '500 17px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('LexiLeap · 荷塘背词  |  Keep leaping, word by word.', W / 2, H - 68);
+    ctx.fillStyle = skin.textSub; ctx.font = '500 17px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center'; ctx.fillText('LexiLeap · 荷塘背词  |  Keep leaping, word by word.', W / 2, H - 68);
     ctx.textAlign = 'left';
   }
 
@@ -279,14 +216,8 @@
       btn.className = `skin-pill${fc.selectedSkin === skin.id ? ' active' : ''}${unlocked ? '' : ' locked'}`;
       btn.textContent = unlocked ? skin.name : `🔒 ${skin.name}`;
       btn.onclick = () => {
-        if (!unlocked) {
-          window.LexiApp.toast(`小蛙跳荷叶连胜 ${skin.reqDays} 天即可解锁「${skin.name}」皮肤！`);
-          return;
-        }
-        fc.selectedSkin = skin.id;
-        store.saveState();
-        renderSkinSelector();
-        drawPoster();
+        if (!unlocked) { window.LexiApp.toast(`小蛙连胜 ${skin.reqDays} 天解锁「${skin.name}」`); return; }
+        fc.selectedSkin = skin.id; store.saveState(); renderSkinSelector(); drawPoster();
       };
       wrap.appendChild(btn);
     });
@@ -317,8 +248,5 @@
     $('btn-download-poster').addEventListener('click', downloadPoster);
   }
 
-  window.LexiPoster = {
-    openPosterModal,
-    bindPosterEvents
-  };
+  window.LexiPoster = { openPosterModal, bindPosterEvents };
 })();
