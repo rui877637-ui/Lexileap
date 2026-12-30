@@ -1,12 +1,16 @@
 /* ==========================================================================
-   Daily Challenge 2.0: 小蛙跳荷叶 (Official 1/day + Unlimited Warmup + Mock Share Revive)
+   Daily Challenge 4.0: 小蛙跳荷叶
+   - 3 attempts per day (no infinite warmup)
+   - Fullscreen non-scrollable pond stage with English word in upper-center
+   - Authentic Share-to-Continue (1/day): copies GitHub Pages link, shows
+     "继续" button -> 3-2-1 countdown -> restores 2 hearts & resumes!
    ========================================================================== */
 (function () {
   const TOTAL_STEPS = 15;
   const TIME_PER_WORD_MS = 5000;
   const MAX_HEARTS = 3;
+  const REVIVE_HEARTS = 2;
 
-  let currentMode = 'official'; // 'official' | 'warmup_random' | 'warmup_mistake'
   let poolData = null;
   let rounds = [];
   let currentStep = 0;
@@ -19,12 +23,21 @@
   let timerId = null;
   let stepStartTs = 0;
   let currentFrogOffsetX = 0;
+  let countdownTimer = null;
 
   function $(id) { return document.getElementById(id); }
 
+  function setArenaLock(active) {
+    document.body.classList.toggle('immersive-mode', active);
+    document.body.classList.toggle('pond-playing', active);
+  }
+
   function renderLobby() {
     stopGameTimers();
+    clearCountdown();
     running = false;
+    setArenaLock(false);
+
     $('frog-lobby').classList.remove('hidden');
     $('frog-arena').classList.add('hidden');
     $('frog-end-panel').classList.add('hidden');
@@ -33,21 +46,19 @@
     const fc = store.getState().frogChallenge;
     const streak = fc.streak || 0;
     const best = Math.max(streak, fc.bestStreak || 0);
-    const todayKey = window.LexiConfig.getDateKey(0);
-    const wonToday = fc.lastWonDate === todayKey;
-    const playedOfficialToday = store.hasUsedOfficialChallengeToday();
-    const canRevive = store.canReviveFrogToday();
+    const remain = store.getFrogRemainingAttempts();
 
     $('frog-streak-pill').textContent = `小蛙连胜 ${streak} 天`;
+    $('frog-attempts-chip').textContent = `今日剩余 ${remain}/3 次`;
     $('frog-lobby-svg').innerHTML = window.LexiFrog.renderFrogSVG({
-      mood: wonToday ? 'happy' : 'idle',
+      mood: fc.lastWonDate === window.LexiConfig.getDateKey(0) ? 'happy' : 'idle',
       accessory: fc.equippedAccessory || 'none'
     });
 
-    poolData = store.buildFrogChallengePool(undefined, 'official');
-    $('frog-source-banner').textContent = `正式挑战词源预览（${poolData.words.length} 词）：${poolData.summary}`;
+    poolData = store.buildFrogChallengePool();
+    $('frog-source-banner').textContent = `本轮词源：${poolData.summary}`;
 
-    // Milestone track
+    // Updated 5 milestone rewards: 3d小嫩芽 / 7d学士帽 / 14d金丝眼镜 / 21d荷叶伞 / 30d小皇冠
     const track = $('frog-milestone-track');
     track.innerHTML = '';
     window.LexiConfig.MILESTONES.filter(m => m.days > 0).forEach(m => {
@@ -62,24 +73,14 @@
       track.appendChild(div);
     });
 
-    // Configure official challenge button state (Strict 1 official challenge per day + 1 mock revive)
-    const officialBtn = $('btn-start-frog-official');
-    officialBtn.disabled = false;
-    if (wonToday) {
-      officialBtn.disabled = true;
-      officialBtn.textContent = '✅ 今日正式挑战已通关（可在下方无限热身）';
-    } else if (playedOfficialToday && canRevive) {
-      officialBtn.textContent = '🔗 模拟分享给好友，复活重战今日正式挑战（1/1）';
-    } else if (playedOfficialToday && !canRevive) {
-      officialBtn.disabled = true;
-      officialBtn.textContent = '今日正式挑战机会已用完（可在下方无限热身）';
+    const startBtn = $('btn-start-frog-game');
+    if (remain <= 0) {
+      startBtn.disabled = true;
+      startBtn.textContent = '今日挑战已用完';
     } else {
-      officialBtn.textContent = '🐸 开始今日正式挑战（每日 1 次）';
+      startBtn.disabled = false;
+      startBtn.textContent = remain === 3 ? '开始今日挑战' : `开始挑战（剩 ${remain} 次）`;
     }
-
-    // Update mistake warmup button count
-    const mistakeCount = store.getMistakeWords().length;
-    $('btn-warmup-mistake').textContent = `📌 专攻错题热身（${mistakeCount} 词）`;
   }
 
   function buildRounds(words) {
@@ -118,15 +119,14 @@
 
     if (best >= 14) {
       layer.innerHTML += `
-        <span class="eco-lotus" style="top:18%; left:6%;">🪷</span>
-        <span class="eco-lotus" style="top:42%; right:5%; animation-delay:1.5s;">🪷</span>
+        <span class="eco-lotus" style="top:34%; left:5%;">🪷</span>
+        <span class="eco-lotus" style="top:46%; right:5%; animation-delay:1.5s;">🪷</span>
       `;
     }
     if (best >= 21) {
       layer.innerHTML += `
-        <span class="eco-firefly" style="top:22%; left:24%;"></span>
-        <span class="eco-firefly" style="top:34%; right:22%; animation-delay:1.2s;"></span>
-        <span class="eco-firefly" style="top:54%; left:14%; animation-delay:2.6s;"></span>
+        <span class="eco-firefly" style="top:30%; left:22%;"></span>
+        <span class="eco-firefly" style="top:42%; right:20%; animation-delay:1.2s;"></span>
       `;
     }
     if (best >= 30) {
@@ -134,20 +134,20 @@
     }
   }
 
-  function startChallenge(mode = 'official', isRevive = false) {
+  function startNewChallenge() {
     const store = window.LexiStore;
-    currentMode = mode;
-
-    if (mode === 'official' && !isRevive) {
-      store.markOfficialChallengeStarted();
+    if (store.getFrogRemainingAttempts() <= 0) {
+      window.LexiApp.toast('今日 3 次挑战机会已用完，明天再来吧！');
+      return;
     }
 
-    poolData = store.buildFrogChallengePool(undefined, mode);
+    poolData = store.buildFrogChallengePool();
     if (!poolData.words.length) {
       window.LexiApp.toast('词库尚未加载完成，请稍候');
       return;
     }
 
+    store.consumeFrogAttempt();
     rounds = buildRounds(poolData.words.slice(0, TOTAL_STEPS));
     currentStep = 0;
     hearts = MAX_HEARTS;
@@ -158,18 +158,17 @@
     running = true;
     currentFrogOffsetX = 0;
 
+    setArenaLock(true);
     $('frog-lobby').classList.add('hidden');
     $('frog-end-panel').classList.add('hidden');
+    $('pond-countdown-overlay').classList.add('hidden');
     $('frog-arena').classList.remove('hidden');
-    $('pond-mode-tag').textContent = mode === 'official' ? '正式' : '热身';
-    $('pond-source-pill').textContent = mode === 'official'
-      ? poolData.summary
-      : (mode === 'warmup_mistake' ? `热身模式 · ${poolData.summary}` : '热身模式 · 随机词库 15 词');
 
     renderEcologyBonuses();
     updateHeartsUI();
     setFrogSprite('idle', 0);
     renderStep();
+    window.LexiApp.refreshHome();
   }
 
   function setFrogSprite(mood, offsetX = currentFrogOffsetX) {
@@ -200,7 +199,7 @@
     const comboEl = $('pond-combo');
     if (combo >= 2) {
       comboEl.classList.remove('hidden');
-      comboEl.textContent = `Combo ×${combo}`;
+      comboEl.textContent = `×${combo}`;
     } else {
       comboEl.classList.add('hidden');
     }
@@ -225,7 +224,7 @@
       const rowData = rounds[spec.idx];
 
       if (!rowData) {
-        rowDiv.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:rgba(255,255,255,0.88);font-size:13px;font-weight:700;">🌿 彼岸荷塘终点 🌿</div>`;
+        rowDiv.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:rgba(255,255,255,0.9);font-size:13px;font-weight:700;">🌿 彼岸荷塘终点 🌿</div>`;
       } else {
         rowData.options.forEach((opt, colIdx) => {
           const padBtn = document.createElement('button');
@@ -276,6 +275,11 @@
     if (timerId) { cancelAnimationFrame(timerId); timerId = null; }
   }
 
+  function clearCountdown() {
+    if (countdownTimer) { clearTimeout(countdownTimer); countdownTimer = null; }
+    $('pond-countdown-overlay').classList.add('hidden');
+  }
+
   function computeColOffsetX(colIdx) {
     const viewport = $('pond-pads-viewport');
     const width = viewport ? viewport.clientWidth : 340;
@@ -320,7 +324,7 @@
         setFrogSprite('idle', currentFrogOffsetX);
         currentStep++;
         renderStep();
-      }, 430);
+      }, 420);
     } else {
       padBtn.classList.add('pad-wrong');
       if (activeRow) {
@@ -342,7 +346,7 @@
       const rightPad = activeRow.querySelector('[data-correct="1"]');
       if (rightPad) rightPad.classList.add('pad-correct');
     }
-    window.LexiApp.toast(`超时啦！正确答案：${window.LexiConfig.shortenMeaning(round.wordObj.cn)}`);
+    window.LexiApp.toast(`超时 · 答案：${window.LexiConfig.shortenMeaning(round.wordObj.cn)}`);
     applyMistakePenalty(round.wordObj);
   }
 
@@ -356,10 +360,10 @@
     setFrogSprite('sad', currentFrogOffsetX);
     const splash = $('pond-splash');
     splash.classList.remove('hidden');
-    setTimeout(() => splash.classList.add('hidden'), 480);
+    setTimeout(() => splash.classList.add('hidden'), 460);
 
     if (hearts <= 0) {
-      setTimeout(() => finishChallenge(false), 850);
+      setTimeout(() => finishChallenge(false), 820);
     } else {
       setTimeout(() => {
         $('pond-rows-track').classList.add('advancing');
@@ -367,25 +371,26 @@
           setFrogSprite('idle', currentFrogOffsetX);
           currentStep++;
           renderStep();
-        }, 360);
-      }, 780);
+        }, 350);
+      }, 760);
     }
   }
 
   function finishChallenge(won) {
     running = false;
     stopGameTimers();
+    setArenaLock(false);
+
     $('frog-arena').classList.add('hidden');
     $('frog-end-panel').classList.remove('hidden');
 
     const store = window.LexiStore;
     const fc = store.getState().frogChallenge;
-    const isOfficial = currentMode === 'official';
 
     let streakDisplay = fc.streak || 0;
     let newlyUnlocked = null;
 
-    if (won && isOfficial) {
+    if (won) {
       const res = store.recordFrogChallengeWin(currentStep, maxCombo);
       streakDisplay = res.streak;
       newlyUnlocked = res.newlyUnlocked;
@@ -397,38 +402,36 @@
       accessory: updatedAcc
     });
 
-    if (isOfficial) {
-      $('frog-end-title').textContent = won ? '🎉 今日正式挑战通关！' : '💦 生命点已耗尽，今日挑战失败';
-      $('frog-end-desc').textContent = won
-        ? '隔夜记忆留存超稳！今日小蛙连胜已记录，之后可随时进入热身模式继续练手。'
-        : '答错的单词已收入错题本（明日优先复习）。';
-    } else {
-      $('frog-end-title').textContent = won ? '🔥 荷塘热身圆满通关！' : '🔥 本轮热身结束！';
-      $('frog-end-desc').textContent = '热身模式不限次数且不消耗正式机会，答错的词已帮你收录到错题本。';
-    }
+    const remainAttempts = store.getFrogRemainingAttempts();
+    $('frog-end-title').textContent = won ? '🎉 恭喜通关！' : '💦 生命点已耗尽';
+    $('frog-end-desc').textContent = won
+      ? (remainAttempts > 0 ? `今日小蛙连胜已点亮，还剩 ${remainAttempts} 次挑战机会` : '今日小蛙连胜已点亮，明天再来继续保持！')
+      : '答错单词已收入错题本，明日优先复习';
 
     $('frog-stat-cleared').textContent = `${currentStep}/${rounds.length}`;
     $('frog-stat-combo').textContent = String(maxCombo);
     $('frog-stat-streak').textContent = `${streakDisplay} 天`;
 
     const unlockBox = $('unlock-celebration');
-    if (won && isOfficial && newlyUnlocked) {
+    if (won && newlyUnlocked) {
       unlockBox.classList.remove('hidden');
-      $('unlock-title').textContent = `${newlyUnlocked.emoji} 解锁「${newlyUnlocked.badge}」`;
-      $('unlock-desc').textContent = `已为小跃穿戴「${newlyUnlocked.accessoryName}」· ${newlyUnlocked.desc}`;
+      $('unlock-title').textContent = `${newlyUnlocked.emoji} 解锁「${newlyUnlocked.accessoryName}」`;
+      $('unlock-desc').textContent = newlyUnlocked.desc;
     } else {
       unlockBox.classList.add('hidden');
     }
 
-    // Revive only on Official fail when daily revive unused (uses safe Mock Share Modal!)
+    // Revive button (only on failure when daily 1-time share revive unused)
     const reviveBox = $('revive-box');
-    if (!won && isOfficial && store.canReviveFrogToday()) {
-      reviveBox.classList.remove('hidden');
+    reviveBox.classList.toggle('hidden', !(!won && store.canReviveFrogToday()));
+
+    // Play again button (only if remaining daily attempts > 0)
+    const againBtn = $('btn-frog-again');
+    if (remainAttempts > 0) {
+      againBtn.classList.remove('hidden');
+      againBtn.textContent = `再挑战一局（剩 ${remainAttempts} 次）`;
     } else {
-      reviveBox.classList.add('hidden');
-      if (!won && isOfficial && !store.canReviveFrogToday()) {
-        $('frog-end-desc').textContent += ' 今日分享复活机会已用完，可以先热身练手，明天再来正式挑战！';
-      }
+      againBtn.classList.add('hidden');
     }
 
     const wrongBox = $('frog-wrong-list');
@@ -443,52 +446,96 @@
     window.LexiApp.refreshHome();
   }
 
-  function openMockShareModal() {
+  /* ========================================================================
+     AUTHENTIC SHARE-TO-CONTINUE FLOW (Copy Link -> "继续" -> 3-2-1 -> +2 Hearts)
+     ======================================================================== */
+  function openShareReviveModal() {
     if (!window.LexiStore.canReviveFrogToday()) {
-      window.LexiApp.toast('今日复活机会已用完，明天再来正式挑战吧！');
+      window.LexiApp.toast('今日复活机会已用完');
       return;
     }
     const acc = window.LexiStore.getState().frogChallenge.equippedAccessory || 'none';
-    $('share-mock-frog').innerHTML = window.LexiFrog.renderFrogSVG({ mood: 'wink', accessory: acc });
-    $('modal-share-mock').classList.remove('hidden');
+    $('share-revive-frog').innerHTML = window.LexiFrog.renderFrogSVG({ mood: 'wink', accessory: acc });
+    $('share-step-copy').classList.remove('hidden');
+    $('share-step-continue').classList.add('hidden');
+    $('modal-share-revive').classList.remove('hidden');
   }
 
-  function confirmMockShareRevive() {
+  async function copyShareTextAndUnlockContinue() {
+    const text = window.LexiConfig.SHARE_COPY_TEXT;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (err) {}
+      document.body.removeChild(ta);
+    }
+
+    window.LexiApp.toast('分享文案已复制，快发给好友吧！');
+    $('share-step-copy').classList.add('hidden');
+    $('share-step-continue').classList.remove('hidden');
+  }
+
+  function resumeChallengeWithCountdown() {
     window.LexiStore.consumeFrogReviveToday();
-    $('modal-share-mock').classList.add('hidden');
-    window.LexiApp.toast('模拟分享成功！小跃满血复活，立即开启重战 🐸');
-    setTimeout(() => startChallenge('official', true), 280);
+    $('modal-share-revive').classList.add('hidden');
+    $('frog-end-panel').classList.add('hidden');
+    $('frog-arena').classList.remove('hidden');
+    setArenaLock(true);
+
+    // Restore 2 hearts as confirmed, advance past failed step (or keep last step if at final)
+    hearts = REVIVE_HEARTS;
+    if (currentStep < rounds.length - 1) {
+      currentStep++;
+    }
+    updateHeartsUI();
+    setFrogSprite('idle', currentFrogOffsetX);
+
+    // Run 3 -> 2 -> 1 countdown before unlocking & starting timer
+    const overlay = $('pond-countdown-overlay');
+    const numEl = $('pond-countdown-num');
+    overlay.classList.remove('hidden');
+    locked = true;
+    running = true;
+
+    const steps = [3, 2, 1];
+    let idx = 0;
+
+    const showNextTick = () => {
+      if (!running) { clearCountdown(); return; }
+      if (idx >= steps.length) {
+        overlay.classList.add('hidden');
+        renderStep();
+        return;
+      }
+      numEl.textContent = String(steps[idx]);
+      numEl.style.animation = 'none';
+      void numEl.offsetWidth;
+      numEl.style.animation = 'countPop 0.7s ease';
+      idx++;
+      countdownTimer = setTimeout(showNextTick, 780);
+    };
+
+    showNextTick();
   }
 
   function bindFrogGameEvents() {
-    $('btn-start-frog-official').addEventListener('click', () => {
-      const store = window.LexiStore;
-      const todayKey = window.LexiConfig.getDateKey(0);
-      if (store.getState().frogChallenge.lastWonDate === todayKey) return;
-      if (store.hasUsedOfficialChallengeToday()) {
-        if (store.canReviveFrogToday()) openMockShareModal();
-        return;
-      }
-      startChallenge('official', false);
-    });
-
-    $('btn-warmup-random').addEventListener('click', () => startChallenge('warmup_random', false));
-    $('btn-warmup-mistake').addEventListener('click', () => {
-      if (window.LexiStore.getMistakeWords().length === 0) {
-        window.LexiApp.toast('错题本目前为空，已为你切换为随机词库热身！');
-        startChallenge('warmup_random', false);
-      } else {
-        startChallenge('warmup_mistake', false);
-      }
-    });
-
-    $('btn-frog-warmup-again').addEventListener('click', () => startChallenge('warmup_random', false));
-    $('btn-share-revive').addEventListener('click', openMockShareModal);
-    $('btn-confirm-mock-share').addEventListener('click', confirmMockShareRevive);
+    $('btn-start-frog-game').addEventListener('click', startNewChallenge);
+    $('btn-frog-again').addEventListener('click', startNewChallenge);
+    $('btn-share-revive').addEventListener('click', openShareReviveModal);
+    $('btn-copy-share-link').addEventListener('click', copyShareTextAndUnlockContinue);
+    $('btn-resume-after-share').addEventListener('click', resumeChallengeWithCountdown);
 
     $('btn-quit-frog').addEventListener('click', () => {
       stopGameTimers();
+      clearCountdown();
       running = false;
+      setArenaLock(false);
       renderLobby();
     });
 
@@ -514,6 +561,11 @@
   window.LexiFrogGame = {
     bindFrogGameEvents,
     renderLobby,
-    stopGame: () => { stopGameTimers(); running = false; }
+    stopGame: () => {
+      stopGameTimers();
+      clearCountdown();
+      running = false;
+      setArenaLock(false);
+    }
   };
 })();

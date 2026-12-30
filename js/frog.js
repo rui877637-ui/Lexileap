@@ -1,14 +1,14 @@
 /* ==========================================================================
-   Original Mascot IP: "小跃" (Leap Frog) Layered SVG Renderer — 2.0
-   Crisp single-line bubble quotes (<= 13 chars, zero awkward single-char wrap)
+   Original Mascot IP: "小跃" (Leap Frog) Layered SVG Renderer — 4.0
+   Supports: sprout(3d) | gradcap(7d) | scholar(14d) | umbrella(21d) | crown(30d)
    ========================================================================== */
 (function () {
   const BUBBLE_LINES = [
     '大声跟读，记忆直接翻倍！',
     '今天也一起稳稳向前一跃！',
-    '遇到难词先点个星标 ⭐',
-    '连跳 7 天戴上博士帽 🎓',
-    '小蛙在荷塘等你跳荷叶！',
+    '点我就能打开小蛙衣橱哦 ✨',
+    '连跳 7 天戴上学士帽 🎓',
+    '每天 3 次荷塘挑战等你来！',
     '每词认识过关，记得更牢！',
     '太简单的词点 🗑️ 一键斩掉'
   ];
@@ -63,8 +63,8 @@
       `;
     } else if (!mini && accessory === 'umbrella') {
       backAccessory = `
-        <line x1="168" y1="54" x2="168" y2="164" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
-        <path d="M 118 58 Q 168 18 214 58 Q 192 52 168 58 Q 144 52 118 58 Z" fill="#facc15" stroke="#d97706" stroke-width="3"/>
+        <line x1="168" y1="54" x2="168" y2="164" stroke="#15803d" stroke-width="5" stroke-linecap="round"/>
+        <path d="M 114 58 Q 168 14 216 58 Q 192 50 168 58 Q 144 50 114 58 Z" fill="#34d399" stroke="#047857" stroke-width="3"/>
       `;
     }
 
@@ -88,9 +88,6 @@
           <circle cx="74" cy="79" r="24" fill="none" stroke="#d97706" stroke-width="3.4"/>
           <circle cx="146" cy="79" r="24" fill="none" stroke="#d97706" stroke-width="3.4"/>
           <path d="M 98 79 Q 110 74 122 79" fill="none" stroke="#d97706" stroke-width="3.4"/>
-          <polygon points="110,145 94,137 94,153" fill="#e11d48"/>
-          <polygon points="110,145 126,137 126,153" fill="#e11d48"/>
-          <circle cx="110" cy="145" r="4.5" fill="#fb7185"/>
         `;
       } else if (accessory === 'crown') {
         frontAccessory = `

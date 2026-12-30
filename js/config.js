@@ -1,56 +1,28 @@
 /* ==========================================================================
-   LexiLeap 2.0 Config: Unified Mint Palette, Milestones, Skins, Quotes & Utils
+   LexiLeap 4.0 Config: Unified Mint Palette, Updated Milestones, Skins & Utils
    ========================================================================== */
 (function () {
-  // Unified CET-4 Mint Pond Green across all 4 Lexicons
   const UNIFIED_COLOR = '#10b981';
   const UNIFIED_COLOR_2 = '#0d9488';
 
+  const SHARE_URL = 'https://rui877637-ui.github.io/Lexileap/';
+  const SHARE_COPY_TEXT = `分享给好友来一起背词吧：${SHARE_URL}`;
+
   const BOOKS = {
-    cet4: {
-      id: 'cet4',
-      name: '大学英语四级',
-      shortName: '四级词库',
-      count: 4544,
-      color: UNIFIED_COLOR,
-      color2: UNIFIED_COLOR_2,
-      file: './data/cet4.js'
-    },
-    cet6: {
-      id: 'cet6',
-      name: '大学英语六级',
-      shortName: '六级词库',
-      count: 3991,
-      color: UNIFIED_COLOR,
-      color2: UNIFIED_COLOR_2,
-      file: './data/cet6.js'
-    },
-    kaoyan: {
-      id: 'kaoyan',
-      name: '考研英语核心',
-      shortName: '考研词库',
-      count: 5044,
-      color: UNIFIED_COLOR,
-      color2: UNIFIED_COLOR_2,
-      file: './data/kaoyan.js'
-    },
-    toefl: {
-      id: 'toefl',
-      name: '托福高阶词库',
-      shortName: '托福词库',
-      count: 10366,
-      color: UNIFIED_COLOR,
-      color2: UNIFIED_COLOR_2,
-      file: './data/toefl.js'
-    }
+    cet4: { id: 'cet4', name: '大学英语四级', shortName: '四级词库', count: 4544, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/cet4.js' },
+    cet6: { id: 'cet6', name: '大学英语六级', shortName: '六级词库', count: 3991, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/cet6.js' },
+    kaoyan: { id: 'kaoyan', name: '考研英语核心', shortName: '考研词库', count: 5044, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/kaoyan.js' },
+    toefl: { id: 'toefl', name: '托福高阶词库', shortName: '托福词库', count: 10366, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/toefl.js' }
   };
 
+  // Updated 4.0 Milestone Rewards:
+  // 3d-小嫩芽 | 7d-学士帽 | 14d-金丝眼镜 | 21d-荷叶伞 | 30d-小皇冠
   const MILESTONES = [
     {
       days: 0,
       id: 'none',
       badge: '荷塘见习蛙',
-      accessoryName: '原生态小跃',
+      accessoryName: '初始小跃',
       emoji: '🐸',
       desc: '圆滚滚大眼睛的初始形态',
       skinId: 'classic'
@@ -58,99 +30,55 @@
     {
       days: 3,
       id: 'sprout',
-      badge: '初入荷塘',
-      accessoryName: '头顶小嫩芽',
+      badge: '3日初入荷塘',
+      accessoryName: '小嫩芽',
       emoji: '🌱',
-      desc: '小蛙跳荷叶连胜 3 天解锁 · 呆萌嫩芽头饰',
+      desc: '连胜 3 天解锁「小嫩芽」头饰',
       skinId: null
     },
     {
       days: 7,
       id: 'gradcap',
       badge: '7日记忆大师',
-      accessoryName: '学士博士帽',
+      accessoryName: '学士帽',
       emoji: '🎓',
-      desc: '连续 7 天解锁 · 鎏金徽章 +「静谧夏荷」战绩卡皮肤',
+      desc: '连胜 7 天解锁「学士帽」+ 静谧夏荷战绩卡',
       skinId: 'summer_lotus'
     },
     {
       days: 14,
       id: 'scholar',
       badge: '14日记忆大师',
-      accessoryName: '金丝眼镜 & 领结',
+      accessoryName: '金丝眼镜',
       emoji: '👓',
-      desc: '连续 14 天解锁 · 荷塘粉莲花彩蛋 +「暮色荷风」皮肤',
+      desc: '连胜 14 天解锁「金丝眼镜」+ 暮色荷风战绩卡',
       skinId: 'twilight_pond'
     },
     {
       days: 21,
-      id: 'crown',
+      id: 'umbrella',
       badge: '21日记忆大师',
-      accessoryName: '星光小皇冠 & 披风',
-      emoji: '👑',
-      desc: '连续 21 天解锁 · 萤火虫彩蛋 +「星夜萤火」皮肤',
+      accessoryName: '荷叶伞',
+      emoji: '☂️',
+      desc: '连胜 21 天解锁「荷叶伞」+ 星夜萤火战绩卡',
       skinId: 'starry_firefly'
     },
     {
       days: 30,
-      id: 'umbrella',
-      badge: '荷塘传说',
-      accessoryName: '金色荷叶伞',
-      emoji: '☂️',
-      desc: '连续 30 天解锁 · 锦鲤伴游彩蛋，之后每满 7 天升星 ★',
+      id: 'crown',
+      badge: '30日荷塘之王',
+      accessoryName: '小皇冠',
+      emoji: '👑',
+      desc: '连胜 30 天解锁「小皇冠」与荷塘锦鲤彩蛋',
       skinId: 'starry_firefly'
     }
   ];
 
   const POSTER_SKINS = [
-    {
-      id: 'classic',
-      name: '经典清荷',
-      reqDays: 0,
-      bgTop: '#ecfdf5',
-      bgBottom: '#d1fae5',
-      cardBg: '#ffffff',
-      accent: '#0d9488',
-      textMain: '#0f172a',
-      textSub: '#475569',
-      dark: false
-    },
-    {
-      id: 'summer_lotus',
-      name: '静谧夏荷 (7日)',
-      reqDays: 7,
-      bgTop: '#f0fdfa',
-      bgBottom: '#ccfbf1',
-      cardBg: 'rgba(255,255,255,0.94)',
-      accent: '#059669',
-      textMain: '#064e3b',
-      textSub: '#334155',
-      dark: false
-    },
-    {
-      id: 'twilight_pond',
-      name: '暮色荷风 (14日)',
-      reqDays: 14,
-      bgTop: '#fff7ed',
-      bgBottom: '#fde68a',
-      cardBg: 'rgba(255,255,255,0.92)',
-      accent: '#d97706',
-      textMain: '#451a03',
-      textSub: '#78350f',
-      dark: false
-    },
-    {
-      id: 'starry_firefly',
-      name: '星夜萤火 (21日)',
-      reqDays: 21,
-      bgTop: '#0f172a',
-      bgBottom: '#134e4a',
-      cardBg: 'rgba(30,41,59,0.88)',
-      accent: '#34d399',
-      textMain: '#f8fafc',
-      textSub: '#cbd5e1',
-      dark: true
-    }
+    { id: 'classic', name: '经典清荷', reqDays: 0, bgTop: '#ecfdf5', bgBottom: '#d1fae5', cardBg: '#ffffff', accent: '#0d9488', textMain: '#0f172a', textSub: '#475569', dark: false },
+    { id: 'summer_lotus', name: '静谧夏荷 (7日)', reqDays: 7, bgTop: '#f0fdfa', bgBottom: '#ccfbf1', cardBg: 'rgba(255,255,255,0.94)', accent: '#059669', textMain: '#064e3b', textSub: '#334155', dark: false },
+    { id: 'twilight_pond', name: '暮色荷风 (14日)', reqDays: 14, bgTop: '#fff7ed', bgBottom: '#fde68a', cardBg: 'rgba(255,255,255,0.92)', accent: '#d97706', textMain: '#451a03', textSub: '#78350f', dark: false },
+    { id: 'starry_firefly', name: '星夜萤火 (21日)', reqDays: 21, bgTop: '#0f172a', bgBottom: '#134e4a', cardBg: 'rgba(30,41,59,0.88)', accent: '#34d399', textMain: '#f8fafc', textSub: '#cbd5e1', dark: true }
   ];
 
   const QUOTES = [
@@ -196,7 +124,6 @@
     { en: 'Keep leaping — the next lily pad is always closer than it looks.', zh: '继续向前跃动，下一片荷叶总比看起来更近。', author: 'LexiLeap' }
   ];
 
-  // Strict local calendar date YYYY-MM-DD (never affected by timezone UTC shift)
   function getDateKey(offsetDays = 0) {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
@@ -243,6 +170,8 @@
   }
 
   window.LexiConfig = {
+    SHARE_URL,
+    SHARE_COPY_TEXT,
     BOOKS,
     MILESTONES,
     POSTER_SKINS,
