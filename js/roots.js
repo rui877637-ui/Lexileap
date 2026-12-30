@@ -168,9 +168,25 @@
     return dp[m][n];
   }
 
+  function formatPosShort(rawPos) {
+    if (!rawPos) return '';
+    const tokens = String(rawPos)
+      .split(/[;,/，；\s]+/)
+      .map(t => t.trim().replace(/\.+$/, ''))
+      .filter(Boolean);
+    if (!tokens.length) return '';
+    const unique = [];
+    for (const t of tokens) {
+      const normalized = t.toLowerCase();
+      if (!unique.includes(normalized)) unique.push(normalized);
+      if (unique.length >= 2) break;
+    }
+    return unique.map(t => `${t}.`).join(' / ');
+  }
+
   /**
    * Find related root / word-family / look-alike words in the active lexicon
-   * Returns { kindLabel, rootBadge, items: [{ w, cn }] } or null
+   * Returns { kindLabel, rootBadge, items: [{ w, pos, cn }] } or null
    */
   function findRelatedWords(targetWord, allWords, limit = 4) {
     if (!targetWord || !Array.isArray(allWords) || !allWords.length) return null;
@@ -205,7 +221,7 @@
         return {
           kindLabel: '相同词根扩展',
           rootBadge: `${matchedRoot.label} = ${matchedRoot.meaning}`,
-          items: peers.slice(0, limit).map(x => ({ w: x.w, cn: window.LexiConfig.shortenMeaning(x.cn) }))
+          items: peers.slice(0, limit).map(x => ({ w: x.w, pos: formatPosShort(x.pos), cn: window.LexiConfig.shortenMeaning(x.cn) }))
         };
       }
     }
@@ -228,7 +244,7 @@
         return {
           kindLabel: '同族派生词',
           rootBadge: `词干 ${stemPrefix}-`,
-          items: family.slice(0, limit).map(x => ({ w: x.w, cn: window.LexiConfig.shortenMeaning(x.cn) }))
+          items: family.slice(0, limit).map(x => ({ w: x.w, pos: formatPosShort(x.pos), cn: window.LexiConfig.shortenMeaning(x.cn) }))
         };
       }
     }
@@ -251,7 +267,7 @@
         return {
           kindLabel: '形近易混词',
           rootBadge: '拼写对比记忆',
-          items: similar.slice(0, limit).map(x => ({ w: x.item.w, cn: window.LexiConfig.shortenMeaning(x.item.cn) }))
+          items: similar.slice(0, limit).map(x => ({ w: x.item.w, pos: formatPosShort(x.item.pos), cn: window.LexiConfig.shortenMeaning(x.item.cn) }))
         };
       }
     }
@@ -260,6 +276,7 @@
   }
 
   window.LexiRoots = {
-    findRelatedWords
+    findRelatedWords,
+    formatPosShort
   };
 })();

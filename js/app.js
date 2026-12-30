@@ -66,6 +66,9 @@
     if (currentView === 'frog' && viewName !== 'frog') {
       window.LexiFrogGame.stopGame();
     }
+    if (window.LexiSpeech && typeof window.LexiSpeech.stop === 'function') {
+      window.LexiSpeech.stop();
+    }
     currentView = viewName;
 
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));

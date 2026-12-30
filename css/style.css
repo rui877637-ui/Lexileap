@@ -291,13 +291,21 @@ html[data-theme="dark"] .pond-hero-card { background: linear-gradient(155deg, #0
 .learn-card-area {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   touch-action: pan-y;
+}
+.learn-scroll-inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: auto 0;
+  padding: 2px 0 6px;
 }
 
 .flashcard-scene { perspective: 1200px; }
 .flashcard {
   position: relative;
+  display: grid;
   width: 100%;
   min-height: 350px;
   transform-style: preserve-3d;
@@ -305,12 +313,24 @@ html[data-theme="dark"] .pond-hero-card { background: linear-gradient(155deg, #0
   will-change: transform;
 }
 .flashcard.flipped { transform: rotateY(180deg); }
+.flashcard.no-flip-anim { transition: none !important; }
+.flashcard.swipe-nudge { animation: cardNudgeBack 0.28s ease; }
+
+@keyframes cardNudgeBack {
+  0% { transform: translateX(0); }
+  35% { transform: translateX(-12px); }
+  70% { transform: translateX(5px); }
+  100% { transform: translateX(0); }
+}
 
 .card-face {
-  position: absolute; inset: 0;
+  grid-area: 1 / 1;
+  position: relative;
+  width: 100%;
   backface-visibility: hidden; -webkit-backface-visibility: hidden;
   padding: 22px 24px;
   display: flex; flex-direction: column; justify-content: space-between;
+  gap: 10px;
 }
 .card-back { transform: rotateY(180deg); }
 
@@ -318,6 +338,8 @@ html[data-theme="dark"] .pond-hero-card { background: linear-gradient(155deg, #0
 .card-badge-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .word-type-badge { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .word-type-badge.is-review { background: rgba(245, 158, 11, 0.16); color: var(--review-color); }
+.word-type-badge.is-history { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
+[data-theme="dark"] .word-type-badge.is-history { color: #60a5fa; }
 .repeat-dots-wrap { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--review-color); padding: 3px 9px; border-radius: 999px; background: rgba(245, 158, 11, 0.12); }
 
 .card-top-actions { display: flex; align-items: center; gap: 7px; }
@@ -356,9 +378,9 @@ html[data-theme="dark"] .pond-hero-card { background: linear-gradient(155deg, #0
 .example-box { background: var(--surface-subtle); border-radius: 14px; padding: 12px 15px; }
 .example-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-3); margin-bottom: 5px; }
 .example-speak-tag { font-size: 12px; color: var(--accent); font-weight: 600; }
-.example-en { margin: 0; font-size: 14.5px; line-height: 1.5; }
-.example-zh { margin: 5px 0 0; font-size: 13px; color: var(--text-2); }
-.swipe-hint-bar { text-align: center; font-size: 11.5px; color: var(--text-3); margin-top: 8px; }
+.example-en { margin: 0; font-size: 14.5px; line-height: 1.5; word-break: break-word; overflow-wrap: anywhere; }
+.example-zh { margin: 5px 0 0; font-size: 13px; line-height: 1.48; color: var(--text-2); word-break: break-word; }
+.swipe-hint-bar { text-align: center; font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
 
 /* Anti-Spoiler Root / Word-Family Expansion Card (Below Flipped Card) */
 .root-expand-card {
@@ -372,12 +394,29 @@ html[data-theme="dark"] .pond-hero-card { background: linear-gradient(155deg, #0
 .root-items-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .root-chip-btn {
   padding: 9px 11px; border-radius: 12px; background: var(--surface-subtle); border: 1px solid var(--border);
-  text-align: left; display: flex; flex-direction: column; gap: 2px;
+  text-align: left; display: flex; flex-direction: column; gap: 4px;
   transition: border-color 0.16s ease;
 }
 .root-chip-btn:hover { border-color: var(--accent-2); }
-.root-chip-w { font-size: 13.5px; font-weight: 800; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
-.root-chip-cn { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.root-chip-w { font-size: 13.5px; font-weight: 800; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.root-chip-cn-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.root-chip-pos {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  line-height: 1.35;
+}
+.root-chip-cn { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* First-time Swipe-Lock Centered Modal */
+.swipe-lock-dialog { text-align: center; }
+.swipe-lock-icon { font-size: 36px; margin-bottom: 8px; }
+.swipe-lock-title { margin: 0 0 8px; font-size: 17px; font-weight: 800; line-height: 1.4; }
+.swipe-lock-desc { margin: 0 0 18px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
 
 /* Bottom Action Dock */
 .learn-bottom-dock { display: flex; flex-direction: column; gap: 10px; }
@@ -736,7 +775,7 @@ html[data-theme="dark"] .pond-word-dock { background: rgba(15, 23, 42, 0.92); co
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    justify-content: center;
+    -webkit-overflow-scrolling: touch;
   }
   body.learn-fullscreen .flashcard { min-height: 315px; }
   body.learn-fullscreen .learn-bottom-dock { flex-shrink: 0; padding-top: 4px; }

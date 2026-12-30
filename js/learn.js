@@ -1,10 +1,10 @@
 /* ==========================================================================
-   LexiLeap 5.0 Learn & Mixed Quiz Engine
+   LexiLeap 6.0 Learn & Mixed Quiz Engine
    - Strictly locked front face before grading (Active Recall)
-   - Click any grade (不认识/有印象/认识) -> Auto-flips to back + unfolds Root Card
-   - Zero noisy bottom toast messages on grading
-   - Left swipe = Next word | Right swipe = Previous word
-   - Whole Word block & Example box clickable to speak
+   - Left swipe before grading: BLOCKED (first time shows centered modal, then stays silently)
+   - Right swipe = Review previous word DIRECTLY on Back face (meaning + example + roots)
+   - Root expansion displays English POS abbreviations (n., v., adj., adv.)
+   - Online high-realism audio priority (Plan A) for words & sentences
    - Quiz supports: daily | group | vocab (生词本) | spot (词库随机抽测)
    ========================================================================== */
 (function () {
@@ -12,7 +12,8 @@
   let groupTotalWords = 0;
   let groupOriginalWords = [];
   let sessionQueue = [];     // [{ wordObj, firstChoice, targetRepeats, remainingPasses }]
-  let undoStack = [];
+  let reviewHistory = [];    // [{ wordObj, targetRepeats, remainingPasses }] - viewed words for instant back-face review
+  let historyCursor = -1;    // -1 = current active card; >= 0 = reviewing reviewHistory[historyCursor] directly on back face
   let hasGradedCurrent = false;
   let pendingGrade = null;
 
@@ -79,7 +80,8 @@
       .filter(Boolean)
       .map(wordObj => ({ wordObj, firstChoice: null, targetRepeats: 0, remainingPasses: 1 }));
 
-    undoStack = [];
+    reviewHistory = [];
+    historyCursor = -1;
     hasGradedCurrent = false;
     pendingGrade = null;
 
@@ -146,7 +148,7 @@
       btn.className = 'root-chip-btn';
       btn.innerHTML = `
         <span class="root-chip-w"><span>${window.LexiConfig.escapeHtml(item.w)}</span><span style="font-size:11px;opacity:0.65;">🔊</span></span>
-        <span class="root-chip-cn">${window.LexiConfig.escapeHtml(item.cn)}</span>
+        <span class="root-chip-cn-row">${item.pos ? `<span class="root-chip-pos">${window.LexiConfig.escapeHtml(item.pos)}</span>` : ''}<span class="root-chip-cn">${window.LexiConfig.escapeHtml(item.cn)}</span></span>
       `;
       btn.onclick = () => window.LexiSpeech.speak(item.w, { accent: s.accent, rate: s.speed });
       grid.appendChild(btn);
@@ -154,40 +156,49 @@
     card.classList.remove('hidden');
   }
 
-  function renderCurrentCard() {
-    const item = sessionQueue[0];
-    if (!item) {
-      openGroupDoneModal();
-      return;
-    }
+  function isInHistoryMode() {
+    return historyCursor >= 0 && historyCursor < reviewHistory.length;
+  }
 
-    const { wordObj } = item;
+  function getDisplayedWordObj() {
+    if (isInHistoryMode()) return reviewHistory[historyCursor].wordObj;
+    return sessionQueue[0] ? sessionQueue[0].wordObj : null;
+  }
+
+  function isShowingBackFace() {
+    return isInHistoryMode() || hasGradedCurrent;
+  }
+
+  function applyCardFlipImmediate(shouldFlip) {
+    const card = $('flashcard');
+    card.classList.add('no-flip-anim');
+    card.classList.toggle('flipped', shouldFlip);
+    void card.offsetWidth; // Force reflow so flip state snaps cleanly without flashing front face
+    card.classList.remove('no-flip-anim');
+  }
+
+  function populateCardContent(wordObj, { isHistory = false, repeatItem = null, previewStarred = false } = {}) {
     const store = window.LexiStore;
-    const state = store.getState();
     const rec = store.getBookState().words[wordObj.w] || {};
     const isReview = Boolean(rec.learnedDate && rec.learnedDate !== window.LexiConfig.getDateKey(0));
 
-    // Reset to locked front state
-    hasGradedCurrent = false;
-    pendingGrade = null;
-    $('flashcard').classList.remove('flipped');
-    $('root-expand-card').classList.add('hidden'); // Anti-spoiler: hidden until graded!
-    $('mastery-bar').classList.remove('hidden');
-    $('next-word-bar').classList.add('hidden');
+    const typeLabel = isHistory
+      ? '回看上一词'
+      : (rec.inVocab ? '生词本复习' : (isReview ? '记忆曲线复习' : '今日新词'));
 
-    const clearedCount = Math.max(0, groupTotalWords - sessionQueue.length);
-    $('learn-progress-pill').textContent = `${clearedCount} / ${groupTotalWords}`;
-    $('learn-bar-fill').style.width = `${Math.round((clearedCount / Math.max(groupTotalWords, 1)) * 100)}%`;
-
-    const typeLabel = rec.inVocab ? '生词本复习' : (isReview ? '记忆曲线复习' : '今日新词');
     [$('card-type-badge'), $('card-type-badge-back')].forEach(el => {
       el.textContent = typeLabel;
-      el.classList.toggle('is-review', isReview || Boolean(rec.inVocab));
+      el.classList.toggle('is-history', isHistory);
+      el.classList.toggle('is-review', !isHistory && (isReview || Boolean(rec.inVocab)));
     });
 
-    renderRepeatDots(item);
+    if (repeatItem) {
+      renderRepeatDots(repeatItem);
+    } else {
+      [$('card-repeat-dots'), $('card-repeat-dots-back')].forEach(el => el.classList.add('hidden'));
+    }
 
-    const inVocab = Boolean(rec.inVocab);
+    const inVocab = previewStarred || Boolean(rec.inVocab);
     [$('btn-star-word'), $('btn-star-word-back')].forEach(btn => {
       btn.textContent = inVocab ? '★' : '☆';
       btn.classList.toggle('starred', inVocab);
@@ -199,31 +210,111 @@
     $('card-phonetic').textContent = wordObj.ph || '';
     $('card-en-front').textContent = wordObj.en || '暂无例句';
 
-    // Back (pre-populated, revealed only after clicking grade button)
+    // Back
     $('card-word-back').textContent = wordObj.w;
     $('card-phonetic-back').textContent = wordObj.ph || '';
     $('card-pos-back').textContent = wordObj.pos ? `${wordObj.pos}.` : '释义';
     renderCleanBackMeanings(wordObj.cn);
     $('card-en-back').textContent = wordObj.en || '';
     $('card-zh-back').textContent = wordObj.zh || '';
+  }
 
-    if (state.settings.autoSpeak && $('modal-guide-learn').classList.contains('hidden')) {
-      setTimeout(() => speakCurrentWord(), 150);
+  function renderHistoryCard() {
+    if (!isInHistoryMode()) {
+      renderCurrentCard({ preserveState: true });
+      return;
+    }
+    window.LexiSpeech.stop();
+    const entry = reviewHistory[historyCursor];
+    const wordObj = entry.wordObj;
+
+    populateCardContent(wordObj, { isHistory: true, repeatItem: null });
+    applyCardFlipImmediate(true);
+    renderRootExpansion(wordObj);
+
+    $('mastery-bar').classList.add('hidden');
+    $('next-word-bar').classList.remove('hidden');
+
+    const area = $('learn-card-area');
+    if (area) area.scrollTop = 0;
+  }
+
+  function renderCurrentCard({ preserveState = false } = {}) {
+    historyCursor = -1;
+    window.LexiSpeech.stop();
+
+    const item = sessionQueue[0];
+    if (!item) {
+      openGroupDoneModal();
+      return;
+    }
+
+    const { wordObj } = item;
+    const state = window.LexiStore.getState();
+
+    if (!preserveState) {
+      hasGradedCurrent = false;
+      pendingGrade = null;
+    }
+
+    const clearedCount = Math.max(0, groupTotalWords - sessionQueue.length);
+    $('learn-progress-pill').textContent = `${clearedCount} / ${groupTotalWords}`;
+    $('learn-bar-fill').style.width = `${Math.round((clearedCount / Math.max(groupTotalWords, 1)) * 100)}%`;
+
+    const previewStarred = hasGradedCurrent && pendingGrade && pendingGrade !== 'known';
+    populateCardContent(wordObj, { isHistory: false, repeatItem: item, previewStarred });
+
+    if (hasGradedCurrent) {
+      applyCardFlipImmediate(true);
+      renderRootExpansion(wordObj);
+      $('mastery-bar').classList.add('hidden');
+      $('next-word-bar').classList.remove('hidden');
+    } else {
+      applyCardFlipImmediate(false);
+      $('root-expand-card').classList.add('hidden'); // Anti-spoiler: hidden until graded!
+      $('mastery-bar').classList.remove('hidden');
+      $('next-word-bar').classList.add('hidden');
+    }
+
+    const area = $('learn-card-area');
+    if (area) area.scrollTop = 0;
+
+    if (!preserveState && state.settings.autoSpeak && $('modal-guide-learn').classList.contains('hidden')) {
+      setTimeout(() => {
+        if (!isInHistoryMode() && sessionQueue[0]?.wordObj.w === wordObj.w) {
+          speakCurrentWord();
+        }
+      }, 140);
     }
   }
 
   function speakCurrentWord() {
-    const item = sessionQueue[0];
-    if (!item) return;
+    const wordObj = getDisplayedWordObj();
+    if (!wordObj) return;
     const s = window.LexiStore.getState().settings;
-    window.LexiSpeech.speak(item.wordObj.w, { accent: s.accent, rate: s.speed });
+    window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed, isSentence: false });
   }
 
   function speakCurrentSentence() {
-    const item = sessionQueue[0];
-    if (!item || !item.wordObj.en) return;
+    const wordObj = getDisplayedWordObj();
+    if (!wordObj || !wordObj.en) return;
     const s = window.LexiStore.getState().settings;
-    window.LexiSpeech.speak(item.wordObj.en, { accent: s.accent, rate: s.speed });
+    window.LexiSpeech.speak(wordObj.en, { accent: s.accent, rate: s.speed, isSentence: true });
+  }
+
+  function triggerSwipeLockedFeedback() {
+    const state = window.LexiStore.getState();
+    if (!state.guidesSeen.swipeLocked) {
+      state.guidesSeen.swipeLocked = true;
+      window.LexiStore.saveState();
+      $('modal-swipe-lock').classList.remove('hidden');
+      return;
+    }
+    // Subsequent blocked left-swipes: stay quietly on current front card with subtle nudge
+    const card = $('flashcard');
+    card.classList.remove('swipe-nudge');
+    void card.offsetWidth;
+    card.classList.add('swipe-nudge');
   }
 
   /**
@@ -231,7 +322,7 @@
    * -> Auto-flip card to back to show clean meaning + Root Expansion (ZERO noisy toast!)
    */
   function handleGradeChoice(grade) {
-    if (hasGradedCurrent) return;
+    if (isInHistoryMode() || hasGradedCurrent) return;
     const current = sessionQueue[0];
     if (!current) return;
 
@@ -269,30 +360,33 @@
 
   /**
    * Step 2: Advance to next word (via "下一词 →" button or Left Swipe)
+   * - In history mode: step forward through history back toward current active word
+   * - On ungraded front face: STRICTLY BLOCKED (first time opens centered modal, then stays silently)
+   * - On graded back face: commit grade, save into reviewHistory, advance to next word
    */
   function commitAndNextWord() {
+    if (isInHistoryMode()) {
+      if (historyCursor < reviewHistory.length - 1) {
+        historyCursor++;
+        renderHistoryCard();
+      } else {
+        historyCursor = -1;
+        renderCurrentCard({ preserveState: true });
+      }
+      return;
+    }
+
     if (!sessionQueue.length) return;
 
-    // If user left-swipes while still on ungraded front face: gently defer word to later in group
     if (!hasGradedCurrent) {
-      if (sessionQueue.length > 1) {
-        const skipped = sessionQueue.shift();
-        sessionQueue.push(skipped);
-        renderCurrentCard();
-      }
+      triggerSwipeLockedFeedback();
       return;
     }
 
     const grade = pendingGrade;
     const current = sessionQueue.shift();
-    const snapshotItem = { ...current };
-    const prevRec = window.LexiStore.getBookState().words[current.wordObj.w]
-      ? { ...window.LexiStore.getBookState().words[current.wordObj.w] }
-      : null;
-
     if (!current.firstChoice) current.firstChoice = grade;
 
-    let clearedNow = false;
     if (grade === 'forgot') {
       current.targetRepeats = 2;
       current.remainingPasses = 2;
@@ -304,15 +398,17 @@
     } else {
       current.remainingPasses = Math.max(0, current.remainingPasses - 1);
       if (current.remainingPasses === 0) {
-        clearedNow = true;
         window.LexiStore.completeWordStudy(current.wordObj.w, current.firstChoice);
       } else {
         reinsertInQueue(current);
       }
     }
 
-    undoStack.push({ item: snapshotItem, wasCompleted: clearedNow, wasTrashed: false, prevRecSnapshot: prevRec });
-    if (undoStack.length > 25) undoStack.shift();
+    // Record in reviewHistory so right-swipe directly opens its back face without re-grading
+    if (!reviewHistory.length || reviewHistory[reviewHistory.length - 1].wordObj.w !== current.wordObj.w) {
+      reviewHistory.push({ wordObj: current.wordObj });
+      if (reviewHistory.length > 30) reviewHistory.shift();
+    }
 
     if (sessionQueue.length === 0) {
       $('learn-bar-fill').style.width = '100%';
@@ -323,48 +419,67 @@
   }
 
   /**
-   * Right Swipe = Go back to Previous Word
+   * Right Swipe = Review Previous Word directly on Back Face (Meaning + Example + Roots)
+   * Preserves current active card state and does NOT force re-grading!
    */
   function goPreviousWord() {
-    if (!undoStack.length) {
+    if (!reviewHistory.length) {
       window.LexiApp.toast('已经是第一个单词啦');
       return;
     }
-    const last = undoStack.pop();
-    const w = last.item.wordObj.w;
-
-    sessionQueue = sessionQueue.filter(x => x.wordObj.w !== w);
-
-    if (last.wasTrashed) {
-      window.LexiStore.restoreTrashedWord(w, last.prevRecSnapshot);
-    } else if (last.wasCompleted) {
-      const bState = window.LexiStore.getBookState();
-      if (last.prevRecSnapshot) bState.words[w] = last.prevRecSnapshot;
-      else delete bState.words[w];
-      const plan = window.LexiStore.getTodayPlan();
-      plan.learned = plan.learned.filter(item => item !== w);
-      window.LexiStore.saveState();
+    if (historyCursor === -1) {
+      historyCursor = reviewHistory.length - 1;
+      renderHistoryCard();
+    } else if (historyCursor > 0) {
+      historyCursor--;
+      renderHistoryCard();
+    } else {
+      window.LexiApp.toast('已经是第一个单词啦');
     }
-
-    sessionQueue.unshift(last.item);
-    renderCurrentCard();
   }
 
   function handleTrashCurrentWord() {
+    if (isInHistoryMode()) {
+      const entry = reviewHistory[historyCursor];
+      if (!entry) return;
+      const w = entry.wordObj.w;
+      const prevRec = window.LexiStore.trashWord(w);
+      sessionQueue = sessionQueue.filter(x => x.wordObj.w !== w);
+      [$('btn-star-word'), $('btn-star-word-back')].forEach(b => {
+        b.textContent = '☆';
+        b.classList.remove('starred');
+      });
+      setCompanionFrog('learn-companion-frog', 'happy');
+      window.LexiApp.toast(`已标记「${w}」为已掌握`, {
+        actionText: '撤销',
+        onAction: () => {
+          window.LexiStore.restoreTrashedWord(w, prevRec);
+          window.LexiApp.refreshHome();
+          if (isInHistoryMode()) renderHistoryCard();
+        }
+      });
+      window.LexiApp.refreshHome();
+      return;
+    }
+
     const current = sessionQueue.shift();
     if (!current) return;
 
     const prevRec = window.LexiStore.trashWord(current.wordObj.w);
     const snapshotItem = { ...current };
-    undoStack.push({ item: snapshotItem, wasCompleted: true, wasTrashed: true, prevRecSnapshot: prevRec });
+
+    if (!reviewHistory.length || reviewHistory[reviewHistory.length - 1].wordObj.w !== current.wordObj.w) {
+      reviewHistory.push({ wordObj: current.wordObj });
+      if (reviewHistory.length > 30) reviewHistory.shift();
+    }
 
     setCompanionFrog('learn-companion-frog', 'happy');
     window.LexiApp.toast(`已标记「${current.wordObj.w}」为已掌握`, {
       actionText: '撤销',
       onAction: () => {
         window.LexiStore.restoreTrashedWord(snapshotItem.wordObj.w, prevRec);
-        if (undoStack.length && undoStack[undoStack.length - 1].item.wordObj.w === snapshotItem.wordObj.w) {
-          undoStack.pop();
+        if (reviewHistory.length && reviewHistory[reviewHistory.length - 1].wordObj.w === snapshotItem.wordObj.w) {
+          reviewHistory.pop();
         }
         $('modal-group-done').classList.add('hidden');
         sessionQueue.unshift(snapshotItem);
@@ -778,10 +893,14 @@
         return;
       }
       deltaX = dx;
-      const clamped = Math.max(-68, Math.min(68, dx * 0.45));
-      const baseRot = hasGradedCurrent ? 'rotateY(180deg)' : '';
+      const showingBack = isShowingBackFace();
+      // Give tactile resistance when trying to drag left on an ungraded front card
+      const clamped = (!showingBack && dx < 0)
+        ? Math.max(-24, dx * 0.22)
+        : Math.max(-68, Math.min(68, dx * 0.45));
+      const baseRot = showingBack ? 'rotateY(180deg)' : '';
       card.style.transition = 'none';
-      card.style.transform = `${baseRot} translateX(${hasGradedCurrent ? -clamped : clamped}px)`;
+      card.style.transform = `${baseRot} translateX(${showingBack ? -clamped : clamped}px)`;
     }, { passive: true });
 
     area.addEventListener('touchend', () => {
@@ -818,14 +937,14 @@
     [$('btn-star-word'), $('btn-star-word-back')].forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const item = sessionQueue[0];
-        if (!item) return;
-        const inVocab = window.LexiStore.toggleVocabStar(item.wordObj.w);
+        const wordObj = getDisplayedWordObj();
+        if (!wordObj) return;
+        const inVocab = window.LexiStore.toggleVocabStar(wordObj.w);
         [$('btn-star-word'), $('btn-star-word-back')].forEach(b => {
           b.textContent = inVocab ? '★' : '☆';
           b.classList.toggle('starred', inVocab);
         });
-        window.LexiApp.toast(inVocab ? `已将「${item.wordObj.w}」加入生词本` : `已从生词本移除「${item.wordObj.w}」`);
+        window.LexiApp.toast(inVocab ? `已将「${wordObj.w}」加入生词本` : `已从生词本移除「${wordObj.w}」`);
       });
     });
 
@@ -865,6 +984,11 @@
       if (window.LexiStore.getState().settings.autoSpeak) speakCurrentWord();
     });
 
+    // First-time swipe-lock modal dismiss
+    $('btn-dismiss-swipe-lock').addEventListener('click', () => {
+      $('modal-swipe-lock').classList.add('hidden');
+    });
+
     // Quiz bindings
     $('toggle-quiz-spell').addEventListener('change', (e) => {
       window.LexiStore.getState().settings.includeSpelling = e.target.checked;
@@ -881,8 +1005,12 @@
       if (!$('view-learn').classList.contains('active')) return;
       if (!$('modal-group-done').classList.contains('hidden')) return;
       if (!$('modal-guide-learn').classList.contains('hidden')) return;
+      if (!$('modal-swipe-lock').classList.contains('hidden')) {
+        if (e.key === 'Enter' || e.key === 'Escape') $('modal-swipe-lock').classList.add('hidden');
+        return;
+      }
 
-      if (!hasGradedCurrent) {
+      if (!isShowingBackFace()) {
         if (e.key === '1') handleGradeChoice('forgot');
         else if (e.key === '2') handleGradeChoice('vague');
         else if (e.key === '3') handleGradeChoice('known');

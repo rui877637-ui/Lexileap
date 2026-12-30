@@ -23,12 +23,13 @@
 
   function createEmptyState() {
     return {
-      version: 5,
+      version: 6,
       onboarded: false,
       activeBook: 'cet4',
       guidesSeen: {
         learn: false,
-        frog: false
+        frog: false,
+        swipeLocked: false
       },
       settings: {
         dailyGoal: 20,       // 10 | 20 | 40 | 80 | 100 | 160 | 200
@@ -679,13 +680,13 @@
     const bytes = new TextEncoder().encode(json);
     let binary = '';
     bytes.forEach(b => { binary += String.fromCharCode(b); });
-    return 'LEXI5-' + btoa(binary);
+    return 'LEXI6-' + btoa(binary);
   }
 
   function importRecoveryCode(rawCode) {
     const trimmed = String(rawCode || '').trim();
-    if (!trimmed.startsWith('LEXI5-') && !trimmed.startsWith('LEXI4-')) {
-      throw new Error('恢复码格式不正确（应以 LEXI5- 或 LEXI4- 开头）');
+    if (!trimmed.startsWith('LEXI6-') && !trimmed.startsWith('LEXI5-') && !trimmed.startsWith('LEXI4-')) {
+      throw new Error('恢复码格式不正确（应以 LEXI6-、LEXI5- 或 LEXI4- 开头）');
     }
     const b64 = trimmed.slice(6);
     const binary = atob(b64);
