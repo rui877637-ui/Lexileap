@@ -450,6 +450,19 @@ kbd { display: inline-block; padding: 1px 6px; border-radius: 5px; background: v
 .quiz-sub-hint { font-size: 14px; color: var(--text-2); }
 .quiz-sentence { font-size: 17.5px; line-height: 1.6; font-weight: 600; margin: 0 0 8px; }
 .quiz-audio-big { width: 70px; height: 70px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 28px; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; }
+.quiz-audio-revealed {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 18px;
+  border-radius: 16px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.12s ease;
+}
+.quiz-audio-revealed:active { transform: scale(0.97); }
+.quiz-audio-revealed .quiz-word-big { margin: 0; }
 .quiz-options { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .quiz-opt-btn { width: 100%; padding: 13px 16px; border-radius: 14px; background: var(--surface-subtle); border: 1.5px solid var(--border); text-align: left; font-size: 15px; font-weight: 600; display: flex; flex-direction: column; align-items: stretch; gap: 6px; transition: all 0.16s ease; }
 .quiz-opt-main { display: flex; align-items: center; gap: 12px; width: 100%; }

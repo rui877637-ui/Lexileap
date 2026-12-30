@@ -23,7 +23,7 @@
 
   function createEmptyState() {
     return {
-      version: 7,
+      version: 8,
       onboarded: false,
       activeBook: 'cet4',
       guidesSeen: {
@@ -676,13 +676,13 @@
     const bytes = new TextEncoder().encode(json);
     let binary = '';
     bytes.forEach(b => { binary += String.fromCharCode(b); });
-    return 'LEXI7-' + btoa(binary);
+    return 'LEXI8-' + btoa(binary);
   }
 
   function importRecoveryCode(rawCode) {
     const trimmed = String(rawCode || '').trim();
-    if (!trimmed.startsWith('LEXI7-') && !trimmed.startsWith('LEXI6-') && !trimmed.startsWith('LEXI5-') && !trimmed.startsWith('LEXI4-')) {
-      throw new Error('恢复码格式不正确（应以 LEXI7- / LEXI6- / LEXI5- / LEXI4- 开头）');
+    if (!/^LEXI[4-8]-/.test(trimmed)) {
+      throw new Error('恢复码格式不正确（应以 LEXI8- / LEXI7- / LEXI6- 等开头）');
     }
     const b64 = trimmed.slice(6);
     const binary = atob(b64);

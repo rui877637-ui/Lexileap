@@ -20,6 +20,8 @@
   let wordDetailMode = false;
   let detailReturnView = 'home';
   let detailWordObj = null;
+  let detailList = [];
+  let detailIndex = 0;
 
   let activeGroupIdx = 0;
   let groupTotalWords = 0;
@@ -198,18 +200,13 @@
   }
 
   /* ========================================================================
-     1A. WORD DETAIL MODE (From 生词本 / 词库 / 今日词表)
+     1A. WORD DETAIL MODE (From 生词本 / 词库 / 今日词表 — Supports Left/Right Swipe!)
      ======================================================================== */
-  function openWordDetail(wordObj, returnView = 'browse') {
+  function renderDetailCard() {
+    const wordObj = detailList[detailIndex];
     if (!wordObj) return;
-    wordDetailMode = true;
-    detailReturnView = returnView || 'browse';
     detailWordObj = wordObj;
-    historyCursor = -1;
-
-    syncLearnToolbar();
-    setDetailChrome(true);
-    setCompanionFrog('learn-companion-frog', 'idle');
+    window.LexiSpeech.stop();
 
     populateCardContent(wordObj, { isDetail: true });
     applyCardFlipImmediate(true);
@@ -218,8 +215,50 @@
     const area = $('learn-card-area');
     if (area) area.scrollTop = 0;
 
-    // Auto-speak word immediately inside user click gesture
     speakCurrentWord();
+  }
+
+  function openWordDetail(listOrWord, index = 0, returnView = 'browse') {
+    if (Array.isArray(listOrWord)) {
+      if (!listOrWord.length) return;
+      detailList = listOrWord;
+      detailIndex = Math.max(0, Math.min(Number(index) || 0, listOrWord.length - 1));
+    } else if (listOrWord) {
+      detailList = [listOrWord];
+      detailIndex = 0;
+      if (typeof index === 'string') returnView = index;
+    } else {
+      return;
+    }
+
+    wordDetailMode = true;
+    detailReturnView = returnView || 'browse';
+    historyCursor = -1;
+
+    syncLearnToolbar();
+    setDetailChrome(true);
+    setCompanionFrog('learn-companion-frog', 'idle');
+    renderDetailCard();
+  }
+
+  function goDetailNext() {
+    if (!wordDetailMode) return;
+    if (detailIndex < detailList.length - 1) {
+      detailIndex++;
+      renderDetailCard();
+    } else {
+      window.LexiApp.toast('已经是最后一个词啦');
+    }
+  }
+
+  function goDetailPrev() {
+    if (!wordDetailMode) return;
+    if (detailIndex > 0) {
+      detailIndex--;
+      renderDetailCard();
+    } else {
+      window.LexiApp.toast('已经是第一个词啦');
+    }
   }
 
   /* ========================================================================
@@ -769,9 +808,61 @@
     const posShort = window.LexiRoots.formatPosShort(choiceObj.pos);
     const cleanCn = window.LexiConfig.formatCleanMeaning(choiceObj.cn);
     if (qType === 'cloze') {
+      // Cloze option main line is English word -> reveal English POS + clean Chinese meaning
       return `<div class="quiz-opt-extra">${posShort ? `<span class="root-chip-pos">${window.LexiConfig.escapeHtml(posShort)}</span>` : ''}<span>${window.LexiConfig.escapeHtml(cleanCn)}</span></div>`;
     }
-    return `<div class="quiz-opt-extra"><strong>${window.LexiConfig.escapeHtml(choiceObj.w)}</strong>${posShort ? `<span class="root-chip-pos">${window.LexiConfig.escapeHtml(posShort)}</span>` : ''}<span>${window.LexiConfig.escapeHtml(cleanCn)}</span></div>`;
+    // en2cn & audio option main line ALREADY shows Chinese meaning -> only reveal English word + POS (no duplicate CN!)
+    return `<div class="quiz-opt-extra"><strong>${window.LexiConfig.escapeHtml(choiceObj.w)}</strong>${posShort ? `<span class="root-chip-pos">${window.LexiConfig.escapeHtml(posShort)}</span>` : ''}</div>`;
+  }
+
+  function renderAudioRevealedPrompt(wordObj) {
+    const promptEl = $('quiz-prompt');
+    const s = window.LexiStore.getState().settings;
+    const posShort = window.LexiRoots.formatPosShort(wordObj.pos);
+    promptEl.innerHTML = `
+      <div class="quiz-audio-revealed" id="quiz-audio-revealed" role="button" tabindex="0" title="点击重听发音">
+        <div class="quiz-word-big">${window.LexiConfig.escapeHtml(wordObj.w)}</div>
+        <div class="quiz-sub-hint">${posShort ? `${window.LexiConfig.escapeHtml(posShort)} ` : ''}${window.LexiConfig.escapeHtml(wordObj.ph || '')}</div>
+      </div>
+    `;
+    const el = $('quiz-audio-revealed');
+    if (el) {
+      el.onclick = () => window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
+    }
+  }
+
+  /**
+   * 8.0 Live Spelling Toggle:
+   * Immediately converts remaining unanswered quiz items in the active session!
+   */
+  function applySpellingToggleRealtime(enabled) {
+    if (!quizItems.length) return;
+    let currentChanged = false;
+
+    for (let i = quizIndex; i < quizItems.length; i++) {
+      const item = quizItems[i];
+      if (item.answered) continue;
+      const wordObj = item.wordObj;
+
+      if (!enabled && item.qType === 'spell') {
+        const hasSentence = wordObj.en && wordObj.en.toLowerCase().includes(wordObj.w.toLowerCase());
+        const altTypes = hasSentence ? ['en2cn', 'audio', 'cloze'] : ['en2cn', 'audio'];
+        item.qType = altTypes[i % altTypes.length];
+        item.choices = window.LexiConfig.shuffle([wordObj, ...pickDistractors(wordObj, 3)]);
+        if (i === quizIndex) currentChanged = true;
+      } else if (enabled && item.qType !== 'spell') {
+        const canSpell = wordObj.w.length <= 12 && /^[a-zA-Z]+$/.test(wordObj.w);
+        if (canSpell && i % 4 === 3) {
+          item.qType = 'spell';
+          item.choices = [];
+          if (i === quizIndex) currentChanged = true;
+        }
+      }
+    }
+
+    if (currentChanged && $('view-quiz').classList.contains('active') && $('quiz-result').classList.contains('hidden')) {
+      renderQuizQuestion();
+    }
   }
 
   function revealOptionDetails(item) {
@@ -821,16 +912,19 @@
     const fb = $('quiz-feedback');
     fb.classList.remove('ok', 'bad');
     if (item.answered) {
-      fb.classList.remove('hidden');
-      fb.classList.add(item.isCorrect ? 'ok' : 'bad');
       if (qType === 'spell') {
+        fb.classList.remove('hidden');
+        fb.classList.add(item.isCorrect ? 'ok' : 'bad');
         fb.textContent = item.isCorrect
           ? `✓ 拼写正确：${wordObj.w}`
           : `✕ 正确拼写：${wordObj.w} · 已收入生词本`;
+      } else if (!item.isCorrect) {
+        fb.classList.remove('hidden');
+        fb.classList.add('bad');
+        fb.textContent = '✕ 已自动收入生词本';
       } else {
-        fb.textContent = item.isCorrect
-          ? `✓ ${wordObj.w}：${window.LexiConfig.formatCleanMeaning(wordObj.cn)}`
-          : `✕ 答案：${wordObj.w}（${window.LexiConfig.formatCleanMeaning(wordObj.cn)}）· 已收入生词本`;
+        // Choice answered correctly -> options already show clean highlights & details, no duplicate bottom box!
+        fb.classList.add('hidden');
       }
       showQuizNextDock();
     } else {
@@ -876,12 +970,16 @@
       $('btn-quiz-replay').onclick = () => window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
       if (!item.answered && s.autoSpeak) window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
     } else if (qType === 'audio') {
-      promptEl.innerHTML = `
-        <button type="button" class="quiz-audio-big" id="btn-quiz-audio-play" title="点击重听">🔊</button>
-        <div class="quiz-sub-hint">点击喇叭听发音，选出正确释义</div>
-      `;
-      $('btn-quiz-audio-play').onclick = () => window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
-      if (!item.answered) window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
+      if (item.answered) {
+        renderAudioRevealedPrompt(wordObj);
+      } else {
+        promptEl.innerHTML = `
+          <button type="button" class="quiz-audio-big" id="btn-quiz-audio-play" title="点击重听">🔊</button>
+          <div class="quiz-sub-hint">点击喇叭听发音，选出正确释义</div>
+        `;
+        $('btn-quiz-audio-play').onclick = () => window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
+        window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
+      }
     } else if (qType === 'cloze') {
       const masked = maskWordInSentence(window.LexiConfig.escapeHtml(wordObj.en), wordObj.w);
       const hasZh = Boolean(wordObj.zh && wordObj.zh.trim());
@@ -955,24 +1053,29 @@
       if (b.dataset.word === wordObj.w) b.classList.add('correct');
     });
 
-    // Reveal English POS + clean Chinese meaning on ALL 4 options regardless of right/wrong!
+    // Reveal English POS + (word or CN) on ALL 4 options without duplicating CN meaning
     revealOptionDetails(item);
 
+    // Audio question: replace top speaker with big English word + POS/phonetic (clickable to replay, NO speaker icon!)
+    if (item.qType === 'audio') {
+      renderAudioRevealedPrompt(wordObj);
+    }
+
     const fb = $('quiz-feedback');
-    fb.classList.remove('hidden', 'ok', 'bad');
+    fb.classList.remove('ok', 'bad');
     window.LexiStore.recordQuizOutcome(wordObj.w, isCorrect);
 
     if (isCorrect) {
       quizCorrectCount++;
       setCompanionFrog('quiz-companion-frog', 'happy');
-      fb.classList.add('ok');
-      fb.textContent = `✓ ${wordObj.w}：${window.LexiConfig.formatCleanMeaning(wordObj.cn)}`;
+      fb.classList.add('hidden');
     } else {
       if (clickedBtn) clickedBtn.classList.add('wrong');
       quizWrongWords.push(wordObj);
       setCompanionFrog('quiz-companion-frog', 'sad');
+      fb.classList.remove('hidden');
       fb.classList.add('bad');
-      fb.textContent = `✕ 答案：${wordObj.w}（${window.LexiConfig.formatCleanMeaning(wordObj.cn)}）· 已收入生词本`;
+      fb.textContent = '✕ 已自动收入生词本';
     }
 
     $('quiz-score-live').textContent = `答对 ${quizCorrectCount}`;
@@ -1119,7 +1222,7 @@
     let startX = 0, startY = 0, deltaX = 0, tracking = false;
 
     area.addEventListener('touchstart', (e) => {
-      if (wordDetailMode || e.touches.length !== 1) return;
+      if (e.touches.length !== 1) return;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       deltaX = 0;
@@ -1127,7 +1230,7 @@
     }, { passive: true });
 
     area.addEventListener('touchmove', (e) => {
-      if (!tracking || wordDetailMode || e.touches.length !== 1) return;
+      if (!tracking || e.touches.length !== 1) return;
       const dx = e.touches[0].clientX - startX;
       const dy = e.touches[0].clientY - startY;
       if (Math.abs(dy) > Math.abs(dx) && Math.abs(deltaX) < 12) {
@@ -1145,10 +1248,16 @@
     }, { passive: true });
 
     area.addEventListener('touchend', () => {
-      if (!tracking || wordDetailMode) return;
+      if (!tracking) return;
       tracking = false;
       card.style.transition = '';
       card.style.transform = '';
+
+      if (wordDetailMode) {
+        if (deltaX < -52) goDetailNext();
+        else if (deltaX > 52) goDetailPrev();
+        return;
+      }
 
       if (deltaX < -52) commitAndNextWord();
       else if (deltaX > 52) goPreviousWord();
@@ -1255,10 +1364,12 @@
       $('modal-swipe-lock').classList.add('hidden');
     });
 
-    // Quiz bindings
+    // Quiz bindings (8.0: Live realtime spelling toggle!)
     $('toggle-quiz-spell').addEventListener('change', (e) => {
-      window.LexiStore.getState().settings.includeSpelling = e.target.checked;
+      const enabled = e.target.checked;
+      window.LexiStore.getState().settings.includeSpelling = enabled;
       window.LexiStore.saveState();
+      applySpellingToggleRealtime(enabled);
     });
     $('btn-spell-submit').addEventListener('click', handleSpellSubmit);
     $('quiz-spell-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') handleSpellSubmit(); });
@@ -1278,7 +1389,9 @@
           return;
         }
         if (wordDetailMode) {
-          if (e.key.toLowerCase() === 'r') speakCurrentWord();
+          if (e.key === 'ArrowRight') goDetailNext();
+          else if (e.key === 'ArrowLeft') goDetailPrev();
+          else if (e.key.toLowerCase() === 'r') speakCurrentWord();
           return;
         }
         if (!isShowingBackFace()) {

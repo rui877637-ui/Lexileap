@@ -374,7 +374,7 @@
     $('modal-confirm-remove').classList.remove('hidden');
   }
 
-  function createWordRowEl(wordObj, { showVocabRemove = false, showMasteredRestore = false, tagText = '', isWarnTag = false, returnView = 'browse' } = {}) {
+  function createWordRowEl(wordObj, { showVocabRemove = false, showMasteredRestore = false, tagText = '', isWarnTag = false, returnView = 'browse', wordList = null, wordIndex = 0 } = {}) {
     const store = window.LexiStore;
     const rec = store.getBookState().words[wordObj.w] || {};
     const s = store.getState().settings;
@@ -399,11 +399,11 @@
       </div>
     `;
 
-    // Clicking anywhere on the white card opens Word Detail Card & speaks automatically!
+    // Clicking anywhere on the white card opens Word Detail Card (with full list context for swiping!)
     row.addEventListener('click', (e) => {
       if (e.target.closest('.word-row-actions')) return;
       navigate('learn');
-      window.LexiLearn.openWordDetail(wordObj, returnView);
+      window.LexiLearn.openWordDetail(wordList || [wordObj], wordIndex, returnView);
     });
 
     row.querySelector('.btn-row-speak').onclick = (e) => {
@@ -452,12 +452,11 @@
       <span>已过关 <strong>${plan.learned.length}</strong> / ${plan.queue.length}</span>
     `;
 
-    plan.queue.forEach(w => {
-      const obj = store.findWordObj(w);
-      if (!obj) return;
-      const rec = bState.words[w];
-      const tag = rec?.trashed ? '已掌握' : (plan.learned.includes(w) ? '已过关' : '待学习');
-      listEl.appendChild(createWordRowEl(obj, { tagText: tag, returnView: 'today' }));
+    const todayObjs = plan.queue.map(w => store.findWordObj(w)).filter(Boolean);
+    todayObjs.forEach((obj, idx) => {
+      const rec = bState.words[obj.w];
+      const tag = rec?.trashed ? '已掌握' : (plan.learned.includes(obj.w) ? '已过关' : '待学习');
+      listEl.appendChild(createWordRowEl(obj, { tagText: tag, returnView: 'today', wordList: todayObjs, wordIndex: idx }));
     });
   }
 
@@ -472,10 +471,10 @@
       return;
     }
 
-    list.forEach(item => {
+    list.forEach((item, idx) => {
       const wrongs = item.rec.wrongs || 0;
       const tag = wrongs > 0 ? `答错 ${wrongs} 次 · 连对 ${item.rec.vocabStreak || 0}/2` : '待复习巩固';
-      listEl.appendChild(createWordRowEl(item, { showVocabRemove: true, tagText: tag, isWarnTag: wrongs > 0, returnView: 'vocab' }));
+      listEl.appendChild(createWordRowEl(item, { showVocabRemove: true, tagText: tag, isWarnTag: wrongs > 0, returnView: 'vocab', wordList: list, wordIndex: idx }));
     });
   }
 
@@ -503,7 +502,7 @@
     if (!slice.length) {
       listEl.innerHTML = `<div class="glass-card empty-state"><div class="empty-emoji">🔍</div><div>未找到匹配单词</div></div>`;
     } else {
-      slice.forEach(item => {
+      slice.forEach((item, idx) => {
         const rec = bState.words[item.w];
         let tag = '';
         if (rec?.trashed) tag = '已掌握';
@@ -513,7 +512,9 @@
           tagText: tag,
           isWarnTag: Boolean(rec?.inVocab),
           showMasteredRestore: Boolean(rec?.trashed),
-          returnView: 'browse'
+          returnView: 'browse',
+          wordList: filtered,
+          wordIndex: idx
         }));
       });
     }
