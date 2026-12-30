@@ -1,15 +1,17 @@
 /* ==========================================================================
-   LexiLeap 6.0 Speech Engine (Plan A):
-   1. Primary: Online Dictionary Natural Audio Stream (US type=2 / UK type=1)
-      - Supports words & English sentences with native playbackRate speed
-   2. Seamless Fallback: Smart High-Realism Local TTS Voice Selector
-      - Prioritizes Neural / Natural / Enhanced / Siri / Google voices
-      - Avoids robotic legacy voices when offline or audio stream unavailable
+   LexiLeap 7.0 Speech Engine (Zero-Silence Plan A):
+   1. Cleans curly quotes, em-dashes, and dictionary notes like "(= ...)"
+   2. Splits long sentences (> 95 chars) into natural clauses and plays them
+      sequentially reusing ONE gesture-created <audio> instance (iOS Safari safe!)
+   3. Unlocks SpeechSynthesis inside the user click gesture so async fallback
+      is NEVER silently muted by iOS Safari if offline/network stalls
+   4. Smart High-Realism Local TTS Voice Selector when offline
    ========================================================================== */
 (function () {
-  let currentAudio = null;
+  let sharedAudio = null;
   let fallbackTimer = null;
   let speakToken = 0;
+  let ttsUnlocked = false;
 
   const PREFERRED_VOICE_PATTERNS = [
     /online\s*\(natural\)/i,
@@ -41,16 +43,12 @@
 
     const name = `${voice.name || ''} ${voice.voiceURI || ''}`;
     for (let i = 0; i < PREFERRED_VOICE_PATTERNS.length; i++) {
-      if (PREFERRED_VOICE_PATTERNS[i].test(name)) {
-        score += (35 - i * 3);
-      }
+      if (PREFERRED_VOICE_PATTERNS[i].test(name)) score += (35 - i * 3);
     }
     for (const pat of AVOID_VOICE_PATTERNS) {
       if (pat.test(name)) score -= 50;
     }
-    if (voice.localService === false && /online|google|natural/i.test(name)) {
-      score += 12;
-    }
+    if (voice.localService === false && /online|google|natural/i.test(name)) score += 12;
     return score;
   }
 
@@ -63,12 +61,92 @@
     let bestScore = -999;
     for (const v of voices) {
       const s = scoreVoice(v, accent);
-      if (s > bestScore) {
-        bestScore = s;
-        best = v;
-      }
+      if (s > bestScore) { bestScore = s; best = v; }
     }
     return bestScore > 0 ? best : null;
+  }
+
+  /**
+   * Clean text so online dictionary audio streams never choke on dictionary
+   * annotations like "(= ...)" or smart curly quotes / em-dashes.
+   */
+  function sanitizeSpeakText(raw) {
+    return String(raw || '')
+      .replace(/\(\s*=[^)]*\)/g, ' ')         // Remove dictionary glosses like "(= a letter ...)"
+      .replace(/[\u2018\u2019\u2032]/g, "'")  // Curly single quotes -> ASCII '
+      .replace(/[\u201C\u201D]/g, '"')        // Curly double quotes -> ASCII "
+      .replace(/[\u2013\u2014\u2026]/g, ', ') // Dashes / ellipsis -> natural pause
+      .replace(/[[\]{}]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /**
+   * Split long sentences into chunks <= 95 chars at punctuation or word boundaries
+   * so Youdao dictvoice streams reliably even for long TOEFL/IELTS sentences.
+   */
+  function splitIntoSpeakChunks(text, maxLen = 95) {
+    if (text.length <= maxLen) return [text];
+
+    // First split by sentence/clause boundaries
+    const rawClauses = text.split(/(?<=[.!?;:,])\s+/).filter(Boolean);
+    const chunks = [];
+    let current = '';
+
+    const pushCurrent = () => {
+      if (current.trim()) chunks.push(current.trim());
+      current = '';
+    };
+
+    for (const clause of rawClauses) {
+      if (clause.length > maxLen) {
+        pushCurrent();
+        // Split very long clause on word boundaries
+        const words = clause.split(' ');
+        let buf = '';
+        for (const w of words) {
+          if ((buf ? buf.length + 1 : 0) + w.length > maxLen) {
+            if (buf) chunks.push(buf);
+            buf = w;
+          } else {
+            buf = buf ? `${buf} ${w}` : w;
+          }
+        }
+        if (buf) chunks.push(buf);
+      } else if ((current ? current.length + 1 : 0) + clause.length > maxLen) {
+        pushCurrent();
+        current = clause;
+      } else {
+        current = current ? `${current} ${clause}` : clause;
+      }
+    }
+    pushCurrent();
+    return chunks.length ? chunks : [text.slice(0, maxLen)];
+  }
+
+  function unlockLocalTTSOnGesture() {
+    if (ttsUnlocked || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      ttsUnlocked = true;
+      const silent = new SpeechSynthesisUtterance('');
+      silent.volume = 0;
+      window.speechSynthesis.speak(silent);
+    } catch (e) { /* ignore */ }
+  }
+
+  function getOrCreateAudio() {
+    if (!sharedAudio && typeof Audio !== 'undefined') {
+      sharedAudio = new Audio();
+      sharedAudio.preload = 'auto';
+    }
+    return sharedAudio;
+  }
+
+  function clearAudioHandlers(audio) {
+    if (!audio) return;
+    audio.onplaying = null;
+    audio.onerror = null;
+    audio.onended = null;
   }
 
   function stop() {
@@ -77,15 +155,11 @@
       clearTimeout(fallbackTimer);
       fallbackTimer = null;
     }
-    if (currentAudio) {
+    if (sharedAudio) {
       try {
-        currentAudio.onplaying = null;
-        currentAudio.onerror = null;
-        currentAudio.onended = null;
-        currentAudio.pause();
-        currentAudio.src = '';
+        clearAudioHandlers(sharedAudio);
+        sharedAudio.pause();
       } catch (e) { /* ignore */ }
-      currentAudio = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
@@ -99,7 +173,6 @@
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = accent;
-      // Slightly gentler cadence for sentences so local TTS sounds less rushed
       utter.rate = isSentence ? Math.max(0.75, Math.min(1.15, rate * 0.96)) : rate;
       utter.pitch = 1.0;
 
@@ -117,7 +190,7 @@
   }
 
   function speak(text, { accent = 'en-US', rate = 1.0, isSentence = false } = {}) {
-    const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+    const cleaned = sanitizeSpeakText(text);
     if (!cleaned) return;
 
     stop();
@@ -125,9 +198,11 @@
     const clampedRate = Math.max(0.65, Math.min(1.4, Number(rate) || 1.0));
     const looksLikeSentence = isSentence || cleaned.includes(' ');
 
+    // Unlock SpeechSynthesis synchronously during user gesture so iOS Safari never mutes fallback
+    unlockLocalTTSOnGesture();
+
     const canUseOnline =
       typeof Audio !== 'undefined' &&
-      cleaned.length <= 280 &&
       (typeof navigator === 'undefined' || navigator.onLine !== false);
 
     if (!canUseOnline) {
@@ -135,65 +210,71 @@
       return;
     }
 
-    let didStart = false;
-    let didFallback = false;
+    const chunks = splitIntoSpeakChunks(cleaned, 95);
+    const audio = getOrCreateAudio();
+    let chunkIdx = 0;
 
-    const triggerFallback = () => {
-      if (didFallback || didStart || myToken !== speakToken) return;
-      didFallback = true;
+    const fallbackRemaining = () => {
+      if (myToken !== speakToken) return;
       if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
-      if (currentAudio) {
-        try {
-          currentAudio.onplaying = null;
-          currentAudio.onerror = null;
-          currentAudio.pause();
-          currentAudio.src = '';
-        } catch (e) { /* ignore */ }
-        currentAudio = null;
+      clearAudioHandlers(audio);
+      try { audio.pause(); } catch (e) { /* ignore */ }
+      const remaining = chunks.slice(chunkIdx).join(' ');
+      if (remaining) {
+        speakLocalFallback(remaining, accent, clampedRate, looksLikeSentence, myToken);
       }
-      speakLocalFallback(cleaned, accent, clampedRate, looksLikeSentence, myToken);
     };
 
-    try {
-      const audio = new Audio(buildOnlineAudioUrl(cleaned, accent));
-      audio.preload = 'auto';
+    const playChunk = () => {
+      if (myToken !== speakToken || chunkIdx >= chunks.length) return;
+      let started = false;
+      clearAudioHandlers(audio);
+
+      audio.src = buildOnlineAudioUrl(chunks[chunkIdx], accent);
       audio.playbackRate = clampedRate;
-      currentAudio = audio;
 
       audio.onplaying = () => {
         if (myToken !== speakToken) return;
-        didStart = true;
+        started = true;
         if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
         try { audio.playbackRate = clampedRate; } catch (e) { /* ignore */ }
       };
 
-      audio.onerror = () => triggerFallback();
-      audio.onended = () => {
-        if (currentAudio === audio) currentAudio = null;
+      audio.onerror = () => {
+        if (myToken !== speakToken) return;
+        fallbackRemaining();
       };
 
-      const playPromise = audio.play();
-      // Safety net: if network stream hangs beyond 2.4s, fall back cleanly to local voice
-      fallbackTimer = setTimeout(() => triggerFallback(), 2400);
+      audio.onended = () => {
+        if (myToken !== speakToken) return;
+        chunkIdx++;
+        if (chunkIdx < chunks.length) {
+          playChunk();
+        }
+      };
 
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch((err) => {
-          if (myToken !== speakToken) return;
-          if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
-          // If browser blocked non-gesture autoplay, stay silent instead of throwing noise
-          if (err && err.name === 'NotAllowedError') {
-            if (currentAudio === audio) currentAudio = null;
-            return;
-          }
-          triggerFallback();
-        });
+      try {
+        const playPromise = audio.play();
+        fallbackTimer = setTimeout(() => {
+          if (!started && myToken === speakToken) fallbackRemaining();
+        }, 1800);
+
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err) => {
+            if (myToken !== speakToken) return;
+            if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+            if (err && err.name === 'NotAllowedError') return;
+            fallbackRemaining();
+          });
+        }
+      } catch (e) {
+        fallbackRemaining();
       }
-    } catch (e) {
-      triggerFallback();
-    }
+    };
+
+    playChunk();
   }
 
-  // Warm up local voice list on browsers that load voices asynchronously
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try { window.speechSynthesis.getVoices(); } catch (e) { /* ignore */ }
   }
@@ -202,6 +283,8 @@
     speak,
     stop,
     pickBestLocalVoice,
-    buildOnlineAudioUrl
+    buildOnlineAudioUrl,
+    sanitizeSpeakText,
+    splitIntoSpeakChunks
   };
 })();

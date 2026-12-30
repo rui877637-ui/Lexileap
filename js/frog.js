@@ -1,6 +1,7 @@
 /* ==========================================================================
-   Original Mascot IP: "小跃" (Leap Frog) Layered SVG Renderer — 4.0
-   Supports: sprout(3d) | gradcap(7d) | scholar(14d) | umbrella(21d) | crown(30d)
+   Original Mascot IP: "小跃" (Leap Frog) Layered SVG Renderer — 7.0
+   Supports 6 rewards:
+   sprout(3d) | gradcap(7d) | scholar(14d) | umbrella(21d) | bowtie(30d) | crown(60d)
    ========================================================================== */
 (function () {
   const BUBBLE_LINES = [
@@ -88,6 +89,16 @@
           <circle cx="74" cy="79" r="24" fill="none" stroke="#d97706" stroke-width="3.4"/>
           <circle cx="146" cy="79" r="24" fill="none" stroke="#d97706" stroke-width="3.4"/>
           <path d="M 98 79 Q 110 74 122 79" fill="none" stroke="#d97706" stroke-width="3.4"/>
+        `;
+      } else if (accessory === 'bowtie') {
+        frontAccessory = `
+          <g transform="translate(110, 142)">
+            <path d="M -2,-2 L -28,-13 Q -34,0 -28,13 L -2,2 Z" fill="#f43f5e" stroke="#be123c" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M 2,-2 L 28,-13 Q 34,0 28,13 L 2,2 Z" fill="#f43f5e" stroke="#be123c" stroke-width="2.4" stroke-linejoin="round"/>
+            <line x1="-18" y1="0" x2="-7" y2="0" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/>
+            <line x1="7" y1="0" x2="18" y2="0" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/>
+            <rect x="-7" y="-6.5" width="14" height="13" rx="5" fill="#fb7185" stroke="#be123c" stroke-width="2.4"/>
+          </g>
         `;
       } else if (accessory === 'crown') {
         frontAccessory = `

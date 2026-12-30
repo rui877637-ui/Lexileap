@@ -3,7 +3,7 @@
    ========================================================================== */
 (function () {
   const TOTAL_STEPS = 15;
-  const TIME_PER_WORD_MS = 5000;
+  const TIME_PER_WORD_MS = 6000;
   const MAX_HEARTS = 3;
   const REVIVE_HEARTS = 2;
 
@@ -116,7 +116,7 @@
     if (best >= 21) {
       layer.innerHTML += `<span class="eco-firefly" style="top:30%; left:22%;"></span><span class="eco-firefly" style="top:42%; right:20%; animation-delay:1.2s;"></span>`;
     }
-    if (best >= 30) {
+    if (best >= 60) {
       layer.innerHTML += `<span class="eco-koi" style="top:64%; left:0;">🐟</span>`;
     }
   }

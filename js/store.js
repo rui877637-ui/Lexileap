@@ -23,13 +23,16 @@
 
   function createEmptyState() {
     return {
-      version: 6,
+      version: 7,
       onboarded: false,
       activeBook: 'cet4',
       guidesSeen: {
         learn: false,
         frog: false,
-        swipeLocked: false
+        swipeLocked: false,
+        quizSpell: false,
+        quizSwipe: false,
+        quizClozeCn: false
       },
       settings: {
         dailyGoal: 20,       // 10 | 20 | 40 | 80 | 100 | 160 | 200
@@ -58,6 +61,7 @@
         cet4: defaultBookProgress(),
         cet6: defaultBookProgress(),
         kaoyan: defaultBookProgress(),
+        ielts: defaultBookProgress(),
         toefl: defaultBookProgress()
       }
     };
@@ -94,6 +98,7 @@
           cet4: { ...defaultBookProgress(), ...(parsed.books?.cet4 || {}) },
           cet6: { ...defaultBookProgress(), ...(parsed.books?.cet6 || {}) },
           kaoyan: { ...defaultBookProgress(), ...(parsed.books?.kaoyan || {}) },
+          ielts: { ...defaultBookProgress(), ...(parsed.books?.ielts || {}) },
           toefl: { ...defaultBookProgress(), ...(parsed.books?.toefl || {}) }
         }
       };
@@ -561,15 +566,17 @@
     return { total, learned, mastered, vocab, reviewing, pct: Math.min(100, Math.round((learned / total) * 1000) / 10) };
   }
 
+  /**
+   * 7.0 Frog Challenge Pool:
+   * Strictly prioritizes 生词本 first (up to 15 words), then fills remaining slots from active lexicon
+   */
   function buildFrogChallengePool(bookId = state.activeBook) {
-    const yesterday = window.LexiConfig.getDateKey(-1);
-    const today = window.LexiConfig.getDateKey(0);
     const bState = getBookState(bookId);
     const allWords = getAllWordsForBook(bookId).filter(item => !bState.words[item.w]?.trashed);
 
     const picked = [];
     const seen = new Set();
-    const counts = { yesterday: 0, vocab: 0, recent: 0, random: 0 };
+    const counts = { vocab: 0, random: 0 };
 
     const pushWord = (w, bucket) => {
       if (picked.length >= 15 || seen.has(w)) return;
@@ -577,22 +584,13 @@
       if (obj) { seen.add(w); picked.push(obj); counts[bucket]++; }
     };
 
-    const yPlan = bState.dailyPlans[yesterday];
-    if (yPlan && yPlan.learned) window.LexiConfig.shuffle(yPlan.learned).forEach(w => pushWord(w, 'yesterday'));
-    for (const [w, rec] of Object.entries(bState.words)) {
-      if (!rec.trashed && (rec.learnedDate === yesterday || rec.lastSeen === yesterday)) pushWord(w, 'yesterday');
-    }
+    // 1. Prioritize 生词本
+    const vocabList = window.LexiConfig.shuffle(getVocabWords(bookId));
+    vocabList.forEach(item => pushWord(item.w, 'vocab'));
 
-    getVocabWords(bookId).forEach(item => pushWord(item.w, 'vocab'));
-
-    const tPlan = bState.dailyPlans[today];
-    if (tPlan && tPlan.learned) window.LexiConfig.shuffle(tPlan.learned).forEach(w => pushWord(w, 'recent'));
-    for (const [w, rec] of Object.entries(bState.words)) {
-      if (!rec.trashed && rec.learnedDate) pushWord(w, 'recent');
-    }
-
+    // 2. Fill remaining slots from active lexicon
     if (picked.length < 15 && allWords.length > 0) {
-      const sample = window.LexiConfig.shuffle(allWords.slice(0, Math.min(allWords.length, 800)));
+      const sample = window.LexiConfig.shuffle(allWords.slice(0, Math.min(allWords.length, 1200)));
       for (const item of sample) {
         pushWord(item.w, 'random');
         if (picked.length >= 15) break;
@@ -600,9 +598,7 @@
     }
 
     const parts = [];
-    if (counts.yesterday) parts.push(`昨日 ${counts.yesterday}`);
     if (counts.vocab) parts.push(`生词本 ${counts.vocab}`);
-    if (counts.recent) parts.push(`近期 ${counts.recent}`);
     if (counts.random) parts.push(`词库 ${counts.random}`);
 
     return { words: window.LexiConfig.shuffle(picked), summary: parts.join(' · ') || '词库 15 词', counts };
@@ -680,13 +676,13 @@
     const bytes = new TextEncoder().encode(json);
     let binary = '';
     bytes.forEach(b => { binary += String.fromCharCode(b); });
-    return 'LEXI6-' + btoa(binary);
+    return 'LEXI7-' + btoa(binary);
   }
 
   function importRecoveryCode(rawCode) {
     const trimmed = String(rawCode || '').trim();
-    if (!trimmed.startsWith('LEXI6-') && !trimmed.startsWith('LEXI5-') && !trimmed.startsWith('LEXI4-')) {
-      throw new Error('恢复码格式不正确（应以 LEXI6-、LEXI5- 或 LEXI4- 开头）');
+    if (!trimmed.startsWith('LEXI7-') && !trimmed.startsWith('LEXI6-') && !trimmed.startsWith('LEXI5-') && !trimmed.startsWith('LEXI4-')) {
+      throw new Error('恢复码格式不正确（应以 LEXI7- / LEXI6- / LEXI5- / LEXI4- 开头）');
     }
     const b64 = trimmed.slice(6);
     const binary = atob(b64);

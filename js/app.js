@@ -7,6 +7,7 @@
   let browseQuery = '';
   let browseLimit = 60;
   let deferredInstallPrompt = null;
+  let pendingRemoveWord = null;
   let obDraft = { book: 'cet4', goal: 20, group: 10, order: 'shuffle', quiz: 'group' };
 
   function $(id) { return document.getElementById(id); }
@@ -68,6 +69,9 @@
     }
     if (window.LexiSpeech && typeof window.LexiSpeech.stop === 'function') {
       window.LexiSpeech.stop();
+    }
+    if (window.LexiTour && typeof window.LexiTour.cancelAll === 'function') {
+      window.LexiTour.cancelAll();
     }
     currentView = viewName;
 
@@ -230,7 +234,7 @@
     const posterHomeBtn = $('btn-open-poster-home');
 
     if (remaining > 0) {
-      $('hero-headline').innerHTML = `今日还剩 <span class="accent-num">${remaining}</span> 个词待背`;
+      $('hero-headline').innerHTML = `今日剩余：<span class="accent-num">${remaining}</span> 词`;
       ctaBtn.textContent = doneToday > 0 ? '继续学习' : '开始学习';
       posterHomeBtn.classList.toggle('hidden', !plan.quizDone);
     } else if (!plan.quizDone && totalToday > 0) {
@@ -292,7 +296,7 @@
     });
     $('calendar-challenge-streak').textContent = `小蛙连胜 ${fc.streak || 0} 天`;
     const remainAttempts = store.getFrogRemainingAttempts();
-    $('quick-frog-sub').textContent = `5秒/题 · 15词 · 今日剩余 ${remainAttempts}/3 次`;
+    $('quick-frog-sub').textContent = `6秒/题 · 15词 · 今日剩余 ${remainAttempts}/3 次`;
     $('card-frog-challenge').textContent = remainAttempts > 0 ? '开始今日挑战' : '查看挑战记录';
 
     renderWeekStrip();
@@ -364,14 +368,20 @@
   /* ========================================================================
      WORD CARDS (Clean Deduplicated Meanings + Unified 3-Line Layout)
      ======================================================================== */
-  function createWordRowEl(wordObj, { showVocabRemove = false, showMasteredRestore = false, tagText = '', isWarnTag = false } = {}) {
+  function openConfirmRemoveModal(wordStr) {
+    pendingRemoveWord = wordStr;
+    $('confirm-remove-desc').textContent = `确认将「${wordStr}」移出生词本吗？`;
+    $('modal-confirm-remove').classList.remove('hidden');
+  }
+
+  function createWordRowEl(wordObj, { showVocabRemove = false, showMasteredRestore = false, tagText = '', isWarnTag = false, returnView = 'browse' } = {}) {
     const store = window.LexiStore;
     const rec = store.getBookState().words[wordObj.w] || {};
     const s = store.getState().settings;
     const cleanCn = window.LexiConfig.formatCleanMeaning(wordObj.cn);
 
     const row = document.createElement('div');
-    row.className = 'word-row-card';
+    row.className = 'word-row-card clickable-row';
     row.innerHTML = `
       <div class="word-row-main">
         <div class="word-row-top">
@@ -384,15 +394,26 @@
       <div class="word-row-actions">
         <button type="button" class="mini-icon-btn btn-row-speak" title="朗读">🔊</button>
         ${!showMasteredRestore && !showVocabRemove ? `<button type="button" class="mini-icon-btn btn-row-star${rec.inVocab ? ' starred' : ''}" title="加入/移出生词本">${rec.inVocab ? '★' : '☆'}</button>` : ''}
-        ${showVocabRemove ? `<button type="button" class="btn-ghost-sm btn-row-remove">移出</button>` : ''}
+        ${showVocabRemove ? `<button type="button" class="btn-row-remove-box btn-row-remove">移出</button>` : ''}
         ${showMasteredRestore ? `<button type="button" class="btn-ghost-sm btn-row-restore">恢复</button>` : ''}
       </div>
     `;
 
-    row.querySelector('.btn-row-speak').onclick = () => window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
+    // Clicking anywhere on the white card opens Word Detail Card & speaks automatically!
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.word-row-actions')) return;
+      navigate('learn');
+      window.LexiLearn.openWordDetail(wordObj, returnView);
+    });
+
+    row.querySelector('.btn-row-speak').onclick = (e) => {
+      e.stopPropagation();
+      window.LexiSpeech.speak(wordObj.w, { accent: s.accent, rate: s.speed });
+    };
     const starBtn = row.querySelector('.btn-row-star');
     if (starBtn) {
-      starBtn.onclick = () => {
+      starBtn.onclick = (e) => {
+        e.stopPropagation();
         const inVocab = store.toggleVocabStar(wordObj.w);
         starBtn.textContent = inVocab ? '★' : '☆';
         starBtn.classList.toggle('starred', inVocab);
@@ -402,15 +423,14 @@
       };
     }
     if (showVocabRemove) {
-      row.querySelector('.btn-row-remove').onclick = () => {
-        store.removeVocabWord(wordObj.w);
-        toast(`「${wordObj.w}」已移出生词本`);
-        renderVocabList();
-        refreshHome();
+      row.querySelector('.btn-row-remove').onclick = (e) => {
+        e.stopPropagation();
+        openConfirmRemoveModal(wordObj.w);
       };
     }
     if (showMasteredRestore) {
-      row.querySelector('.btn-row-restore').onclick = () => {
+      row.querySelector('.btn-row-restore').onclick = (e) => {
+        e.stopPropagation();
         store.restoreTrashedWord(wordObj.w);
         toast(`「${wordObj.w}」已恢复学习`);
         renderBrowseList(false);
@@ -437,7 +457,7 @@
       if (!obj) return;
       const rec = bState.words[w];
       const tag = rec?.trashed ? '已掌握' : (plan.learned.includes(w) ? '已过关' : '待学习');
-      listEl.appendChild(createWordRowEl(obj, { tagText: tag }));
+      listEl.appendChild(createWordRowEl(obj, { tagText: tag, returnView: 'today' }));
     });
   }
 
@@ -455,7 +475,7 @@
     list.forEach(item => {
       const wrongs = item.rec.wrongs || 0;
       const tag = wrongs > 0 ? `答错 ${wrongs} 次 · 连对 ${item.rec.vocabStreak || 0}/2` : '待复习巩固';
-      listEl.appendChild(createWordRowEl(item, { showVocabRemove: true, tagText: tag, isWarnTag: wrongs > 0 }));
+      listEl.appendChild(createWordRowEl(item, { showVocabRemove: true, tagText: tag, isWarnTag: wrongs > 0, returnView: 'vocab' }));
     });
   }
 
@@ -492,7 +512,8 @@
         listEl.appendChild(createWordRowEl(item, {
           tagText: tag,
           isWarnTag: Boolean(rec?.inVocab),
-          showMasteredRestore: Boolean(rec?.trashed)
+          showMasteredRestore: Boolean(rec?.trashed),
+          returnView: 'browse'
         }));
       });
     }
@@ -529,9 +550,9 @@
       titleEl.textContent = '🐸 小蛙跳荷叶玩法';
       bodyEl.innerHTML = `
         <ul>
-          <li>每轮 <strong>15 词</strong>（优先昨日词与生词本），每题 <strong>5 秒</strong>，初始 <strong>3 颗生命点</strong>。</li>
+          <li>每轮 <strong>15 词</strong>（优先从生词本抽词，不足再从当前词库补足），每题 <strong>6 秒</strong>，初始 <strong>3 颗生命点</strong>。</li>
           <li>每天 <strong>3 次</strong>挑战机会；生命耗尽每天可分享好友复活 1 次（恢复 2 颗生命点，3-2-1 继续）。</li>
-          <li>连胜 <strong>3 / 7 / 14 / 21 / 30 天</strong>依次解锁：小嫩芽、学士帽、金丝眼镜、荷叶伞、小皇冠。</li>
+          <li>连胜 <strong>3 / 7 / 14 / 21 / 30 / 60 天</strong>依次解锁：小嫩芽、学士帽、金丝眼镜、荷叶伞、领结、小皇冠。</li>
         </ul>
       `;
     }
@@ -818,13 +839,30 @@
     });
     $('btn-browse-more').addEventListener('click', () => { browseLimit += 80; renderBrowseList(false); });
 
+    // Confirm remove from vocab book (否 / 是)
+    $('btn-confirm-remove-no').addEventListener('click', () => {
+      pendingRemoveWord = null;
+      $('modal-confirm-remove').classList.add('hidden');
+    });
+    $('btn-confirm-remove-yes').addEventListener('click', () => {
+      const w = pendingRemoveWord;
+      pendingRemoveWord = null;
+      $('modal-confirm-remove').classList.add('hidden');
+      if (w) {
+        window.LexiStore.removeVocabWord(w);
+        toast(`「${w}」已移出生词本`);
+        renderVocabList();
+        refreshHome();
+      }
+    });
+
     // Modal closers
     document.querySelectorAll('[data-close-modal]').forEach(btn => {
       btn.addEventListener('click', () => $(btn.dataset.closeModal).classList.add('hidden'));
     });
     document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop && backdrop.id !== 'modal-onboarding' && backdrop.id !== 'modal-guide-learn' && backdrop.id !== 'modal-guide-frog') {
+        if (e.target === backdrop && backdrop.id !== 'modal-onboarding' && backdrop.id !== 'modal-guide-frog' && backdrop.id !== 'modal-confirm-remove') {
           backdrop.classList.add('hidden');
         }
       });

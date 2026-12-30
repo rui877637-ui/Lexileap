@@ -12,6 +12,7 @@
     cet4: { id: 'cet4', name: '大学英语四级', shortName: '四级词库', count: 4544, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/cet4.js' },
     cet6: { id: 'cet6', name: '大学英语六级', shortName: '六级词库', count: 3991, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/cet6.js' },
     kaoyan: { id: 'kaoyan', name: '考研英语核心', shortName: '考研词库', count: 5044, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/kaoyan.js' },
+    ielts: { id: 'ielts', name: '雅思核心词库', shortName: '雅思词库', count: 5382, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/ielts.js' },
     toefl: { id: 'toefl', name: '托福高阶词库', shortName: '托福词库', count: 10366, color: UNIFIED_COLOR, color2: UNIFIED_COLOR_2, file: './data/toefl.js' }
   };
 
@@ -21,7 +22,8 @@
     { days: 7, id: 'gradcap', badge: '7日记忆大师', accessoryName: '学士帽', emoji: '🎓', desc: '连胜 7 天解锁「学士帽」+ 静谧夏荷战绩卡', skinId: 'summer_lotus' },
     { days: 14, id: 'scholar', badge: '14日记忆大师', accessoryName: '金丝眼镜', emoji: '👓', desc: '连胜 14 天解锁「金丝眼镜」+ 暮色荷风战绩卡', skinId: 'twilight_pond' },
     { days: 21, id: 'umbrella', badge: '21日记忆大师', accessoryName: '荷叶伞', emoji: '☂️', desc: '连胜 21 天解锁「荷叶伞」+ 星夜萤火战绩卡', skinId: 'starry_firefly' },
-    { days: 30, id: 'crown', badge: '30日荷塘之王', accessoryName: '小皇冠', emoji: '👑', desc: '连胜 30 天解锁「小皇冠」与荷塘锦鲤彩蛋', skinId: 'starry_firefly' }
+    { days: 30, id: 'bowtie', badge: '30日荷塘绅士', accessoryName: '领结', emoji: '🎀', desc: '连胜 30 天解锁「领结」绅士装扮', skinId: 'starry_firefly' },
+    { days: 60, id: 'crown', badge: '60日荷塘之王', accessoryName: '小皇冠', emoji: '👑', desc: '连胜 60 天解锁「小皇冠」与荷塘锦鲤彩蛋', skinId: 'starry_firefly' }
   ];
 
   const POSTER_SKINS = [

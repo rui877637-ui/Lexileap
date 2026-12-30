@@ -85,6 +85,15 @@
       ctx.strokeStyle = '#d97706'; ctx.lineWidth = 3.4;
       [-36, 36].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -31, 24, 0, Math.PI * 2); ctx.stroke(); });
       ctx.beginPath(); ctx.moveTo(-12, -31); ctx.quadraticCurveTo(0, -36, 12, -31); ctx.stroke();
+    } else if (accessory === 'bowtie') {
+      ctx.save();
+      ctx.translate(0, 32);
+      ctx.fillStyle = '#f43f5e'; ctx.strokeStyle = '#be123c'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(-2, -2); ctx.lineTo(-28, -13); ctx.quadraticCurveTo(-34, 0, -28, 13); ctx.lineTo(-2, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(2, -2); ctx.lineTo(28, -13); ctx.quadraticCurveTo(34, 0, 28, 13); ctx.lineTo(2, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      roundRect(ctx, -7, -6.5, 14, 13, 5);
+      ctx.fillStyle = '#fb7185'; ctx.fill(); ctx.stroke();
+      ctx.restore();
     } else if (accessory === 'crown') {
       ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(-26, -54); ctx.lineTo(-22, -84); ctx.lineTo(-8, -68); ctx.lineTo(0, -90);
